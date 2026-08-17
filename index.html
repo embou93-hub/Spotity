@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Spotify Perso — ta musique, tes règles</title>
+  <meta name="description" content="Importe tes MP3 et écoute-les avec des playlists élégantes, installable sur PC comme sur iPhone." />
+
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta name="theme-color" content="#121212" />
+
+  <!-- iOS PWA support -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Spotify Perso" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+  <link rel="icon" href="/icons/icon-192.png" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="brand">
+        <svg viewBox="0 0 24 24" class="brand-logo" aria-hidden="true">
+          <circle cx="12" cy="12" r="12" fill="#1ed760"/>
+          <path d="M6.5 9.2c3.6-1.1 7-1.1 10.3.5" stroke="#0b1c0f" stroke-width="1.4" stroke-linecap="round" fill="none"/>
+          <path d="M7 12.4c3-.9 6.2-.9 8.9.5" stroke="#0b1c0f" stroke-width="1.4" stroke-linecap="round" fill="none"/>
+          <path d="M7.6 15.5c2.4-.7 5-.6 7 .5" stroke="#0b1c0f" stroke-width="1.4" stroke-linecap="round" fill="none"/>
+        </svg>
+        <span>Spotify <strong>Perso</strong></span>
+      </div>
+
+      <nav class="main-nav">
+        <button class="nav-item active" data-view="home">
+          <svg viewBox="0 0 24 24"><path d="M12 3.2 3 10.5V21h6.2v-6.4h5.6V21H21V10.5L12 3.2Z"/></svg>
+          Accueil
+        </button>
+        <button class="nav-item" data-view="library">
+          <svg viewBox="0 0 24 24"><path d="M4 3h2v18H4V3Zm4.5 2 2 .5v15l-2 .5V5ZM13 4h2v16h-2V4Zm4 1 2 1v14l-2 1V5Z"/></svg>
+          Ta bibliothèque
+        </button>
+      </nav>
+
+      <div class="sidebar-section">
+        <div class="sidebar-section-header">
+          <span>Playlists</span>
+          <button id="create-playlist-btn" class="icon-btn" title="Créer une playlist">
+            <svg viewBox="0 0 24 24"><path d="M11 5h2v14h-2z"/><path d="M5 11h14v2H5z"/></svg>
+          </button>
+        </div>
+        <ul id="playlist-list" class="playlist-list"></ul>
+      </div>
+
+      <div class="sidebar-footer">
+        <label class="upload-btn" for="file-input">
+          <svg viewBox="0 0 24 24"><path d="M5 20h14v-2H5v2ZM11 4v9.2L7.7 9.9 6.3 11.3 12 17l5.7-5.7-1.4-1.4L13 13.2V4h-2Z"/></svg>
+          Importer des MP3
+        </label>
+        <input id="file-input" type="file" accept="audio/*,.mp3" multiple hidden />
+      </div>
+    </aside>
+
+    <!-- Main content -->
+    <main class="main">
+      <header class="topbar">
+        <button class="round-btn menu-btn" id="menu-btn" aria-label="Menu">☰</button>
+        <div class="nav-arrows">
+          <button class="round-btn" id="back-btn" aria-label="Retour">‹</button>
+          <button class="round-btn" id="fwd-btn" aria-label="Avancer">›</button>
+        </div>
+        <div class="search-wrap">
+          <svg viewBox="0 0 24 24" class="search-icon"><path d="M10 4a6 6 0 1 0 3.8 10.6l4.3 4.3 1.4-1.4-4.3-4.3A6 6 0 0 0 10 4Zm0 2a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z"/></svg>
+          <input id="search-input" type="text" placeholder="Chercher un titre, un artiste…" />
+        </div>
+        <button id="install-btn" class="install-btn" hidden>Installer l'app</button>
+      </header>
+
+      <section id="view-home" class="view">
+        <h1 id="greeting">Bonsoir</h1>
+
+        <div id="empty-state" class="empty-state" hidden>
+          <div class="empty-illustration">🎧</div>
+          <h2>Ta bibliothèque est vide</h2>
+          <p>Importe tes propres fichiers MP3 depuis ton PC ou ton iPhone pour commencer à créer tes playlists.</p>
+          <label class="upload-btn large" for="file-input">Importer des MP3</label>
+        </div>
+
+        <div id="quick-picks" class="quick-grid"></div>
+
+        <div id="recent-playlists-section" hidden>
+          <h2 class="section-title">Tes playlists</h2>
+          <div id="recent-playlists" class="card-grid"></div>
+        </div>
+      </section>
+
+      <section id="view-library" class="view" hidden>
+        <div class="library-header">
+          <h1>Tous les morceaux</h1>
+          <span id="track-count" class="muted"></span>
+        </div>
+        <table class="track-table" id="library-table">
+          <thead>
+            <tr>
+              <th class="col-index">#</th>
+              <th>Titre</th>
+              <th>Album / Fichier</th>
+              <th class="col-time">
+                <svg viewBox="0 0 24 24" width="16" height="16"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm.8 10.9-4.3 2.5-.8-1.4L11 12V6h2v5.5l-.2.3Z"/></svg>
+              </th>
+              <th class="col-actions"></th>
+            </tr>
+          </thead>
+          <tbody id="library-body"></tbody>
+        </table>
+      </section>
+
+      <section id="view-playlist" class="view" hidden>
+        <div class="playlist-header">
+          <div class="playlist-cover" id="playlist-cover">🎵</div>
+          <div class="playlist-meta">
+            <span class="eyebrow">Playlist</span>
+            <h1 id="playlist-title" contenteditable="true" spellcheck="false"></h1>
+            <div class="playlist-sub">
+              <span id="playlist-track-count" class="muted"></span>
+            </div>
+          </div>
+        </div>
+        <div class="playlist-actions">
+          <button id="play-playlist-btn" class="play-fab" aria-label="Lecture">
+            <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7L8 5Z"/></svg>
+          </button>
+          <button id="add-tracks-btn" class="ghost-btn">Ajouter des morceaux</button>
+          <button id="delete-playlist-btn" class="ghost-btn danger">Supprimer la playlist</button>
+        </div>
+        <table class="track-table" id="playlist-table">
+          <thead>
+            <tr>
+              <th class="col-index">#</th>
+              <th>Titre</th>
+              <th>Album / Fichier</th>
+              <th class="col-time">
+                <svg viewBox="0 0 24 24" width="16" height="16"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm.8 10.9-4.3 2.5-.8-1.4L11 12V6h2v5.5l-.2.3Z"/></svg>
+              </th>
+              <th class="col-actions"></th>
+            </tr>
+          </thead>
+          <tbody id="playlist-body"></tbody>
+        </table>
+      </section>
+    </main>
+
+    <!-- Player bar -->
+    <footer class="player-bar">
+      <div class="now-playing">
+        <div class="now-cover" id="now-cover">🎵</div>
+        <div class="now-info">
+          <div id="now-title" class="now-title">Aucun morceau</div>
+          <div id="now-artist" class="now-artist muted">—</div>
+        </div>
+        <button id="like-btn" class="icon-btn" title="Aimer">
+          <svg viewBox="0 0 24 24"><path d="M12 21s-6.7-4.35-9.3-8.1C1.1 10.6 1.5 7.4 4 5.7c2.1-1.5 4.9-1 6.5.9L12 8.2l1.5-1.6c1.6-1.9 4.4-2.4 6.5-.9 2.5 1.7 2.9 4.9 1.3 7.2C18.7 16.65 12 21 12 21Z"/></svg>
+        </button>
+      </div>
+
+      <div class="player-controls">
+        <div class="control-buttons">
+          <button id="shuffle-btn" class="icon-btn" title="Aléatoire">
+            <svg viewBox="0 0 24 24"><path d="M16 3h5v5h-2V6.4l-4.3 4.3-1.4-1.4L17.6 5H16V3ZM3 6h4.5l7 7 1.9-1.9 1.4 1.4L15.4 15l3.4 3.4V17h2v5h-5v-2h1.6l-2.9-2.9-7-7H3V6Zm0 12h4.5l3-3-1.4-1.4-2.6 2.6H3v1.8Z"/></svg>
+          </button>
+          <button id="prev-btn" class="icon-btn" title="Précédent">
+            <svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14l-11-7 11-7Z"/></svg>
+          </button>
+          <button id="play-btn" class="play-btn" title="Lecture / Pause">
+            <svg id="play-icon" viewBox="0 0 24 24"><path d="M8 5v14l11-7L8 5Z"/></svg>
+            <svg id="pause-icon" viewBox="0 0 24 24" hidden><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>
+          </button>
+          <button id="next-btn" class="icon-btn" title="Suivant">
+            <svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7L4 5Z"/></svg>
+          </button>
+          <button id="repeat-btn" class="icon-btn" title="Répéter">
+            <svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7Zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4Z"/></svg>
+          </button>
+        </div>
+        <div class="seek-row">
+          <span id="current-time" class="time">0:00</span>
+          <input id="seek-bar" type="range" min="0" max="100" value="0" step="0.1" />
+          <span id="duration-time" class="time">0:00</span>
+        </div>
+      </div>
+
+      <div class="volume-controls">
+        <button id="mute-btn" class="icon-btn" title="Muet">
+          <svg id="vol-icon" viewBox="0 0 24 24"><path d="M4 9v6h4l5 5V4L8 9H4Zm11.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4Z"/></svg>
+        </button>
+        <input id="volume-bar" type="range" min="0" max="1" value="0.8" step="0.01" />
+      </div>
+    </footer>
+  </div>
+
+  <audio id="audio" preload="metadata"></audio>
+
+  <script src="/app.js"></script>
+</body>
+</html>
