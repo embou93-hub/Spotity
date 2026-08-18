@@ -1,209 +1,2484 @@
-<!doctype html>
+<!DOCTYPE html>
+<!-- InterFilm secours — build 2026-07-08 00:30 DEPLOY — c:\Users\natha\Downloads\secours\secours -->
 <html lang="fr">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Spotify Perso — ta musique, tes règles</title>
-  <meta name="description" content="Importe tes MP3 et écoute-les avec des playlists élégantes, installable sur PC comme sur iPhone." />
-
-  <link rel="manifest" href="/manifest.webmanifest" />
-  <meta name="theme-color" content="#121212" />
-
-  <!-- iOS PWA support -->
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="Spotify Perso" />
-  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-  <link rel="icon" href="/icons/icon-192.png" />
-
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-
-  <link rel="stylesheet" href="/styles.css" />
+  <meta charset="UTF-8">
+  <script>
+  /* Pretty watch URLs: si le rewrite Apache rate, bascule vers watch.html */
+  (function () {
+    var p = location.pathname || '';
+    var m = p.match(/^\/(film|serie)\/(\d+)(?:\/([^/?#]*))?(?:\/(S\d+E\d+))?\/?$/i);
+    if (!m) return;
+    var isTv = m[1].toLowerCase() === 'serie';
+    var tid = m[2];
+    var slug = '';
+    try { slug = decodeURIComponent(m[3] || ''); } catch (e) { slug = m[3] || ''; }
+    var qs = new URLSearchParams({
+      id: (isTv ? 'tv' : 'movie') + '-' + tid,
+      type: isTv ? 'tv' : 'movie',
+      tmdb: tid,
+      title: slug.replace(/-/g, ' ').slice(0, 120)
+    });
+    if (isTv) {
+      var ep = (m[4] || 'S1E1').match(/^S(\d+)E(\d+)$/i);
+      qs.set('season', ep ? ep[1] : '1');
+      qs.set('episode', ep ? ep[2] : '1');
+    }
+    var t = new URLSearchParams(location.search).get('t');
+    if (t) qs.set('t', t);
+    location.replace('/watch.html?' + qs.toString());
+  })();
+  /* Liens catégories (/recherche, /top10…) : pas de « Qui regarde ? » — invité direct */
+  (function () {
+    var p = (location.pathname || '/').replace(/\/+$/, '') || '/';
+    if (p === '/' || /^\/(accueil|index\.html?)$/i.test(p)) return;
+    if (/[?&]code=/.test(location.search || '')) return;
+    if (/[?&]reopen=/.test(location.search || '')) return;
+    if (/^\/(film|serie)(\/|$)/i.test(p)) return;
+    if (!/^\/(liste|list|ma-liste|top10|top-10|catalogue|aleatoire|random|wheel|faq|avis|reviews|demandes|tv|tv-direct|sans-pub|sanspub|sans-pubs|recherche|search|vip|premium|studio)(\/|$)/i.test(p)) return;
+    document.documentElement.classList.add('skip-profile-gate');
+  })();
+  </script>
+  <style id="skipProfileGateCss">
+    html.skip-profile-gate #profileGate {
+      display: none !important;
+      visibility: hidden !important;
+      pointer-events: none !important;
+      opacity: 0 !important;
+    }
+  </style>
+  <!-- Critical: keep overlays hidden even if late <link> CSS fails (mobile / many sheets) -->
+  <style id="criticalOverlaysCss">
+    #nfEditModal.nf-edit:not(.is-open),
+    #premiumModal.vip-page:not(.is-open),
+    #monEspacePage:not(.is-open),
+    #vipExpiredModal:not(.is-open),
+    #profileManagerModal.pm-modal:not(.pm-modal--enter),
+    .watch-gate-modal:not(.open) {
+      display: none !important;
+    }
+    /* Recherche : pas de cadre focus navigateur dans le champ */
+    #searchInput,
+    #searchInput:focus,
+    #searchInput:focus-visible {
+      outline: none !important;
+      border: none !important;
+      box-shadow: none !important;
+      background: transparent !important;
+      -webkit-appearance: none !important;
+      appearance: none !important;
+    }
+    #nfEditModal.nf-edit.is-open {
+      display: flex !important;
+      position: fixed !important;
+      inset: 0 !important;
+      z-index: 100000080 !important;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(0, 0, 0, 0.72);
+      box-sizing: border-box;
+    }
+    #premiumModal.vip-page.is-open {
+      display: block !important;
+      position: fixed !important;
+      inset: 0 !important;
+      z-index: 100000 !important;
+      overflow-x: hidden !important;
+      overflow-y: auto !important;
+      background: #07070f;
+      color: #f0f0f8;
+    }
+    #monEspacePage.is-open {
+      display: flex !important;
+      position: fixed !important;
+      inset: 0 !important;
+      z-index: 999999980 !important;
+      background: #000;
+      color: #fff;
+    }
+    #profileGate.gate-hidden {
+      display: none !important;
+      visibility: hidden !important;
+      pointer-events: none !important;
+    }
+  </style>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="InterFilm — Films & Séries 100% VF gratuit.">
+  <meta name="theme-color" content="#0a0a12">
+  <base href="/">
+  <title>InterFilm — Films & Séries 100% VF</title>
+  <script>
+  /* Anti-extension : retire un faux garde posé au document_start avant access-guard v5 */
+  (function (w) {
+    try {
+      var g = w.__ifAccessGuard;
+      if (g && g.version !== 5) {
+        try { delete w.__ifAccessGuard; } catch (e1) {}
+        try {
+          Object.defineProperty(w, '__ifAccessGuard', { configurable: true, writable: true, value: undefined });
+          delete w.__ifAccessGuard;
+        } catch (e2) {}
+      }
+    } catch (e3) {}
+  })(window);
+  </script>
+  <link rel="icon" href="assets/logo.png" type="image/png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&display=swap" rel="stylesheet">
+  <!-- Core + overlays first (mobile: late sheets can fail / be ignored) -->
+  <link rel="stylesheet" href="css/styles.css?v=20260813v4">
+  <link rel="stylesheet" href="css/mobile-bar.css?v=20260813v4">
+  <link rel="stylesheet" href="css/auth-nav.css?v=20260813v4">
+  <link rel="stylesheet" href="css/profiles-ui.css?v=20260813v4">
+  <link rel="stylesheet" href="css/profiles-violet-theme.css?v=20260813v4">
+  <link rel="stylesheet" href="css/profile-manager.css?v=20260813v4">
+  <link rel="stylesheet" href="css/profile-gate-nf.css?v=20260813v4">
+  <link rel="stylesheet" href="css/mon-espace.css?v=20260813v4">
+  <link rel="stylesheet" href="css/premium.css?v=20260813v4">
+  <link rel="stylesheet" href="css/premium-theme.css?v=20260813v4">
+  <link rel="stylesheet" href="css/premium-overrides.css?v=20260813v4">
+  <link rel="stylesheet" href="css/vip-expired.css?v=20260813v4">
+  <link rel="stylesheet" href="css/search.css?v=20260813v4">
+  <link rel="stylesheet" href="css/notifications.css?v=20260813v4">
+  <link rel="stylesheet" href="css/modals-shared.css?v=20260813v4">
+  <link rel="stylesheet" href="css/watch-gate.css?v=20260813v4">
+  <link rel="stylesheet" href="css/tv-leanback.css?v=20260813v4">
+  <link rel="stylesheet" href="css/scrollbars.css?v=20260813v4">
+  <link rel="stylesheet" href="css/site-intro.css?v=20260813v4">
+  <link rel="stylesheet" href="css/cards-large.css?v=20260813v4">
+  <link rel="stylesheet" href="css/modal-detail.css?v=20260813v4">
+  <link rel="stylesheet" href="css/download-guide.css?v=20260813v4">
+  <link rel="stylesheet" href="css/features-views.css?v=20260813v4">
+  <link rel="stylesheet" href="css/top10.css?v=20260813v4">
+  <link rel="stylesheet" href="css/studios.css?v=20260813v4">
+  <link rel="stylesheet" href="css/franchises.css?v=20260813v4">
+  <link rel="stylesheet" href="css/legacy/demandes.css?v=20260813v4">
+  <link rel="stylesheet" href="css/demandes-theme.css?v=20260813v4">
+  <link rel="stylesheet" href="css/wheel-modal.css?v=20260813v4">
+  <link rel="stylesheet" href="css/wheel-theme.css?v=20260813v4">
+  <link rel="stylesheet" href="css/aleatoire.css?v=20260813v4">
+  <link rel="stylesheet" href="css/faq-ui.css?v=20260813v4">
+  <link rel="stylesheet" href="css/faq-theme.css?v=20260813v4">
+  <link rel="stylesheet" href="css/legacy/community.css?v=20260813v4">
+  <link rel="stylesheet" href="css/community-theme.css?v=20260813v4">
+  <link rel="stylesheet" href="css/staff-layout.css?v=20260813v4">
+  <link rel="stylesheet" href="css/staff-panel.css?v=20260813v4">
+  <link rel="stylesheet" href="css/staff-vipgen.css?v=20260813v4">
+  <link rel="stylesheet" href="css/staff-panel-theme.css?v=20260813v4">
+  <link rel="stylesheet" href="css/legacy/support-hub.css?v=20260813v4">
+  <link rel="stylesheet" href="css/tickets-modal.css?v=20260813v4">
+  <link rel="stylesheet" href="css/contact-create.css?v=20260813v4">
+  <link rel="stylesheet" href="css/sans-pub.css?v=20260813v4">
+  <link rel="stylesheet" href="css/site-charter.css?v=20260813v4">
+  <link rel="stylesheet" href="css/tv.css?v=20260813v4">
+  <link rel="stylesheet" href="css/tv-theme.css?v=20260813v4">
+  <style id="avatarModalBlueAccent">
+    #avatarModal .am-glow{background:radial-gradient(120% 90% at 20% -10%,rgba(76,141,255,.32),transparent 60%)!important}
+    #avatarModal .am-tab.is-active{color:#fff!important;border-bottom-color:transparent!important;box-shadow:none!important}
+    #avatarModal .am-tab.is-active::after{content:'';position:absolute;left:0;right:0;bottom:-1px;height:3px;background:#4c8dff;border-radius:3px 3px 0 0}
+    #avatarModal .am-tab{position:relative}
+    #avatarModal .am-avatar-tile:hover{border-color:rgba(76,141,255,.85)!important}
+    #avatarModal .am-rail-nav{top:41px;transform:translateY(-50%)}
+    #avatarModal .am-rail-nav[hidden]{display:none!important;visibility:hidden!important;opacity:0!important;pointer-events:none!important}
+  </style>
+  <link rel="stylesheet" href="css/catalogue-theme.css?v=20260813v4">
+  <link rel="stylesheet" href="css/footer-theme.css?v=20260813v4">
+  <script src="tmdb.config.js"></script>
+  <script src="gateway.config.js?v=20260817edge"></script>
+  <script src="js/tv-leanback.js?v=20260813v4"></script>
+  <script>
+    (function () {
+      try {
+        var q = new URLSearchParams(location.search);
+        var pendingReopen = sessionStorage.getItem('interfilm_reopen_on_back');
+        if (pendingReopen) {
+          sessionStorage.removeItem('interfilm_reopen_on_back');
+          window.__pendingWatchReopenId = pendingReopen;
+        }
+        if (q.has('reopen')
+          || sessionStorage.getItem('interfilm_return_from_watch') === '1'
+          || window.__pendingWatchReopenId) {
+          document.documentElement.classList.add('watch-return-pending', 'skip-site-intro');
+          window._skipSiteIntro = true;
+          window._introFinished = true;
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <style>
+    html.watch-return-pending #gateLoader,
+    html.skip-site-intro #gateLoader {
+      display: none !important;
+      opacity: 0 !important;
+      visibility: hidden !important;
+      pointer-events: none !important;
+    }
+    html.watch-return-pending #header,
+    html.watch-return-pending #profileGate,
+    html.watch-return-pending .mobile-bar,
+    html.watch-return-pending .site-footer,
+    html.watch-return-pending .mobile-bottom-bar {
+      visibility: hidden !important;
+      pointer-events: none !important;
+    }
+    html.watch-return-pending body {
+      background: #07070d;
+      overflow: hidden;
+    }
+  </style>
 </head>
 <body>
-  <div id="app">
-    <!-- Sidebar -->
-    <aside class="sidebar">
-      <div class="brand">
-        <svg viewBox="0 0 24 24" class="brand-logo" aria-hidden="true">
-          <circle cx="12" cy="12" r="12" fill="#1ed760"/>
-          <path d="M6.5 9.2c3.6-1.1 7-1.1 10.3.5" stroke="#0b1c0f" stroke-width="1.4" stroke-linecap="round" fill="none"/>
-          <path d="M7 12.4c3-.9 6.2-.9 8.9.5" stroke="#0b1c0f" stroke-width="1.4" stroke-linecap="round" fill="none"/>
-          <path d="M7.6 15.5c2.4-.7 5-.6 7 .5" stroke="#0b1c0f" stroke-width="1.4" stroke-linecap="round" fill="none"/>
-        </svg>
-        <span>Spotify <strong>Perso</strong></span>
+  <div id="gateLoader" class="site-intro" role="status" aria-live="polite" aria-label="Chargement InterFilm">
+    <div class="site-intro-inner">
+      <img src="assets/logo.png" alt="" class="site-intro-logo-img" width="240" height="240" decoding="async">
+      <div class="site-intro-progress" aria-hidden="true">
+        <div class="site-intro-progress-track">
+          <div class="site-intro-progress-fill"></div>
+        </div>
+        <span class="site-intro-progress-label">Initialisation…</span>
       </div>
+    </div>
+  </div>
 
-      <nav class="main-nav">
-        <button class="nav-item active" data-view="home">
-          <svg viewBox="0 0 24 24"><path d="M12 3.2 3 10.5V21h6.2v-6.4h5.6V21H21V10.5L12 3.2Z"/></svg>
-          Accueil
-        </button>
-        <button class="nav-item" data-view="library">
-          <svg viewBox="0 0 24 24"><path d="M4 3h2v18H4V3Zm4.5 2 2 .5v15l-2 .5V5ZM13 4h2v16h-2V4Zm4 1 2 1v14l-2 1V5Z"/></svg>
-          Ta bibliothèque
-        </button>
-      </nav>
+  <div id="profileGate">
+    <h1 class="pg-title"><span class="pg-title-w">QUI</span><span class="pg-title-o">REGARDE ?</span></h1>
+    <div class="pg-profiles-row" id="pgProfilesRow">
+      <div class="pg-card pg-card--account pg-gate-from-side-left" id="pgMainCard" role="button" tabindex="0" title="Connexion ou inscription">
+        <div class="pg-avatar-box" id="pgMainAvatarBox" style="background:linear-gradient(145deg,#2a2a32,#16161c);display:flex;align-items:center;justify-content:center;overflow:hidden">
+          <img src="assets/logo.png" alt="" width="78" height="78" style="object-fit:contain;padding:8px" decoding="async">
+        </div>
+        <div id="gateName" class="pg-name">CONNEXION / INSCRIPTION</div>
+        <div class="pg-card-sub" id="gateSubLabel">Créer un compte</div>
+      </div>
+      <div id="pgVipProfiles"></div>
+      <div class="pg-card pg-gate-from-side-right pg-gate-guest" role="button" tabindex="0" title="Continuer sans compte Discord">
+        <div class="pg-avatar-box" style="background:linear-gradient(135deg,#2d2d3d,#1a1a26);display:flex;align-items:center;justify-content:center">
+          <svg viewBox="0 0 24 24" width="60" height="60" fill="none" stroke="#888" stroke-width="1.6"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        </div>
+        <div class="pg-name">MODE INVITÉ</div>
+        <div class="pg-card-sub">Sans compte</div>
+        <div class="pg-auto-countdown" id="pgAutoCountdown" style="display:none;font-size:11px;font-weight:700;color:rgba(255,255,255,.4);letter-spacing:.08em;margin-top:6px;">Automatique dans <span id="pgCountdownNum">5</span>s</div>
+      </div>
+    </div>
+    <button type="button" class="pg-manage-btn pg-gate-from-bottom" id="pgManageBtn" onclick="window.openProfileManager()" style="display:none">GÉRER LES PROFILS</button>
+  </div>
 
-      <div class="sidebar-section">
-        <div class="sidebar-section-header">
-          <span>Playlists</span>
-          <button id="create-playlist-btn" class="icon-btn" title="Créer une playlist">
-            <svg viewBox="0 0 24 24"><path d="M11 5h2v14h-2z"/><path d="M5 11h14v2H5z"/></svg>
+  <div id="nfEditModal" class="nf-edit" aria-hidden="true">
+    <div class="nf-dialog" role="dialog" aria-modal="true" aria-labelledby="nfEditTitle">
+      <div class="nf-head">
+        <div>
+          <h2 class="nf-title" id="nfEditTitle">Modifier le profil</h2>
+          <p class="nf-sub">Nom, avatar, couleur et déco — comme un vrai compte.</p>
+        </div>
+        <button type="button" class="nf-close" id="nfEditClose" aria-label="Fermer">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="nf-avatar-wrap" id="nfEditAvatarWrap" title="Changer l'avatar">
+        <img id="nfEditAvatar" class="nf-avatar" src="" alt="">
+        <img id="nfEditDeco" class="nf-avatar-deco" alt="" hidden>
+      </div>
+      <p class="nf-avatar-hint">Cliquez sur l'avatar pour changer de personnage</p>
+      <label class="nf-label" for="nfEditName">Nom du profil</label>
+      <input id="nfEditName" class="nf-input" maxlength="20" placeholder="Ex: David, Kids…">
+      <label class="nf-label">Couleur du pseudo</label>
+      <div class="nf-colors" id="nfEditColors"></div>
+      <div class="nf-deco-row">
+        <button type="button" class="nf-deco-btn" id="nfEditDecoBtn">Choisir une déco</button>
+        <button type="button" class="nf-deco-btn" id="nfEditDecoClear">Sans déco</button>
+      </div>
+      <div id="nfDecoGrid" class="nf-deco-grid" hidden></div>
+      <div class="nf-footer">
+        <button type="button" class="nf-btn-cancel" id="nfEditCancel">Annuler</button>
+        <button type="button" class="nf-btn-save" id="nfEditSave">Enregistrer</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="page-loader page-loader--hidden" id="pageLoader" aria-hidden="true">
+    <div class="spinner"></div>
+    <p>Chargement du catalogue…</p>
+  </div>
+
+  <header class="header" id="header">
+    <nav class="nav" id="mainNav">
+      <a href="#" class="logo" id="logoHome">
+        <img class="logo__img" src="assets/txtlogo.png?v=20260813v4" alt="InterFilm" width="160" height="36">
+      </a>
+
+      <ul class="nav__links">
+        <li><a href="/" class="nav__link nav__link--active" data-nav="home">Accueil</a></li>
+        <li><a href="/liste" class="nav__link" data-nav="list">Ma liste</a></li>
+        <li><a href="/top10" class="nav__link" data-nav="top10">Top 10</a></li>
+        <li><a href="/catalogue" class="nav__link" id="navCatalogue" data-nav="catalogue">Catalogue</a></li>
+        <li><a href="/aleatoire" class="nav__link" data-nav="wheel">Aléatoire</a></li>
+        <li><a href="/faq" class="nav__link" data-nav="faq">FAQ</a></li>
+        <li class="nav__sep" aria-hidden="true"></li>
+        <li>
+          <a href="/avis" class="nav__link nav__link--action" data-nav="reviews">
+            <svg class="nav__ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            <span>Avis</span>
+          </a>
+        </li>
+        <li>
+          <a href="/tv" class="nav__link nav__link--action nav__link--tv" id="navTV" data-nav="tv">
+            <svg class="nav__ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="13" rx="2"/><path d="M8 21h8M12 7V3"/></svg>
+            <span>TV Direct</span>
+          </a>
+        </li>
+        <li>
+          <a href="/demandes" class="nav__link nav__link--action" data-nav="demandes">
+            <svg class="nav__ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+            <span>Demandes</span>
+          </a>
+        </li>
+        <li>
+          <a href="/sans-pub" class="nav__link nav__link--action" data-nav="sanspub">
+            <svg class="nav__ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H2v6h4l5 4V5z"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+            <span>Sans pub</span>
+          </a>
+        </li>
+        <li>
+          <a href="/vip" class="nav__link nav__link--action nav__link--vip" data-nav="vip">
+            <svg class="nav__ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 17l-6.2 4.3 2.4-7.4L2 9.4h7.6z"/></svg>
+            <span>VIP</span>
+          </a>
+        </li>
+      </ul>
+
+      <div class="nav__actions">
+        <div class="search" id="searchBox">
+          <button class="search__toggle" id="searchToggle" aria-label="Rechercher" type="button">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
           </button>
         </div>
-        <ul id="playlist-list" class="playlist-list"></ul>
-      </div>
-
-      <div class="sidebar-footer">
-        <label class="upload-btn" for="file-input">
-          <svg viewBox="0 0 24 24"><path d="M5 20h14v-2H5v2ZM11 4v9.2L7.7 9.9 6.3 11.3 12 17l5.7-5.7-1.4-1.4L13 13.2V4h-2Z"/></svg>
-          Importer des MP3
-        </label>
-        <input id="file-input" type="file" accept="audio/*,.mp3" multiple hidden />
-      </div>
-    </aside>
-
-    <!-- Main content -->
-    <main class="main">
-      <header class="topbar">
-        <button class="round-btn menu-btn" id="menu-btn" aria-label="Menu">☰</button>
-        <div class="nav-arrows">
-          <button class="round-btn" id="back-btn" aria-label="Retour">‹</button>
-          <button class="round-btn" id="fwd-btn" aria-label="Avancer">›</button>
+        <button type="button" class="notif-bell" id="notifBellBtn" aria-label="Notifications" onclick="window.toggleInbox?.()">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+          <span class="notif-badge" id="notifBadge"></span>
+        </button>
+        <div class="nav-auth-actions" id="navAuthActions">
+          <button type="button" class="btn btn--auth-ticket" id="pwTicketClaimBtn" hidden data-action="open-metiquer">Mon ticket mdp</button>
+          <button type="button" class="btn btn--auth-login" id="discordLoginBtn">Se connecter</button>
+          <button type="button" class="btn btn--auth-register" id="authRegisterBtn">S'inscrire</button>
         </div>
-        <div class="search-wrap">
-          <svg viewBox="0 0 24 24" class="search-icon"><path d="M10 4a6 6 0 1 0 3.8 10.6l4.3 4.3 1.4-1.4-4.3-4.3A6 6 0 0 0 10 4Zm0 2a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z"/></svg>
-          <input id="search-input" type="text" placeholder="Chercher un titre, un artiste…" />
-        </div>
-        <button id="install-btn" class="install-btn" hidden>Installer l'app</button>
-      </header>
-
-      <section id="view-home" class="view">
-        <h1 id="greeting">Bonsoir</h1>
-
-        <div id="empty-state" class="empty-state" hidden>
-          <div class="empty-illustration">🎧</div>
-          <h2>Ta bibliothèque est vide</h2>
-          <p>Importe tes propres fichiers MP3 depuis ton PC ou ton iPhone pour commencer à créer tes playlists.</p>
-          <label class="upload-btn large" for="file-input">Importer des MP3</label>
-        </div>
-
-        <div id="quick-picks" class="quick-grid"></div>
-
-        <div id="recent-playlists-section" hidden>
-          <h2 class="section-title">Tes playlists</h2>
-          <div id="recent-playlists" class="card-grid"></div>
-        </div>
-      </section>
-
-      <section id="view-library" class="view" hidden>
-        <div class="library-header">
-          <h1>Tous les morceaux</h1>
-          <span id="track-count" class="muted"></span>
-        </div>
-        <table class="track-table" id="library-table">
-          <thead>
-            <tr>
-              <th class="col-index">#</th>
-              <th>Titre</th>
-              <th>Album / Fichier</th>
-              <th class="col-time">
-                <svg viewBox="0 0 24 24" width="16" height="16"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm.8 10.9-4.3 2.5-.8-1.4L11 12V6h2v5.5l-.2.3Z"/></svg>
-              </th>
-              <th class="col-actions"></th>
-            </tr>
-          </thead>
-          <tbody id="library-body"></tbody>
-        </table>
-      </section>
-
-      <section id="view-playlist" class="view" hidden>
-        <div class="playlist-header">
-          <div class="playlist-cover" id="playlist-cover">🎵</div>
-          <div class="playlist-meta">
-            <span class="eyebrow">Playlist</span>
-            <h1 id="playlist-title" contenteditable="true" spellcheck="false"></h1>
-            <div class="playlist-sub">
-              <span id="playlist-track-count" class="muted"></span>
+        <div class="user-profile" id="userProfile" hidden>
+          <button class="user-pill" id="userPillBtn" type="button" aria-haspopup="true" aria-expanded="false">
+            <div class="user-pill__avatar-wrap avatar-stack avatar-stack--sm">
+              <img id="userAvatar" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect fill='%235865F2' width='128' height='128'/%3E%3Ccircle cx='64' cy='52' r='24' fill='%23fff'/%3E%3Cellipse cx='64' cy='108' rx='40' ry='28' fill='%23fff'/%3E%3C/svg%3E" alt="" width="32" height="32">
+            </div>
+            <span id="navUsername" class="user-pill__name">MEMBRE</span>
+            <svg class="user-pill__chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="premium-dropdown" id="premiumDropdown">
+            <div class="premium-dropdown__head">
+              <div class="premium-dropdown__avatar avatar-stack avatar-stack--md">
+                <img id="menuAvatar" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect fill='%235865F2' width='128' height='128'/%3E%3Ccircle cx='64' cy='52' r='24' fill='%23fff'/%3E%3Cellipse cx='64' cy='108' rx='40' ry='28' fill='%23fff'/%3E%3C/svg%3E" alt="">
+              </div>
+              <div class="premium-dropdown__meta">
+                <div id="menuUsernameFull" class="premium-dropdown__name">---</div>
+                <div id="menuRoleStatus" class="premium-dropdown__role">Membre</div>
+                <button type="button" class="pd-staff-link" id="pdStaffBtn" hidden>🛡️ Panel Staff</button>
+              </div>
+            </div>
+            <div class="premium-dropdown__body">
+              <button type="button" class="pd-item" id="pdMonEspaceBtn">Mon Espace</button>
+              <button type="button" class="pd-item" id="pdChangeProfileBtn">Changer de profil</button>
+              <button type="button" class="pd-item" id="pdEditProfileBtn">Modifier le profil</button>
+              <button type="button" class="pd-item pd-item--premium" id="pdPremiumBtn">Passer Premium</button>
+              <button type="button" class="pd-item pd-item--sanspub" id="pdSansPubBtn">Sans pub</button>
+              <button type="button" class="pd-item" id="pdWatchlistBtn">Watchlist</button>
+              <button type="button" class="pd-item" id="pdMetiquerBtn">Mes tickets</button>
+              <button type="button" class="pd-item pd-item--logout" id="pdLogoutBtn">Déconnexion</button>
             </div>
           </div>
         </div>
-        <div class="playlist-actions">
-          <button id="play-playlist-btn" class="play-fab" aria-label="Lecture">
-            <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7L8 5Z"/></svg>
-          </button>
-          <button id="add-tracks-btn" class="ghost-btn">Ajouter des morceaux</button>
-          <button id="delete-playlist-btn" class="ghost-btn danger">Supprimer la playlist</button>
-        </div>
-        <table class="track-table" id="playlist-table">
-          <thead>
-            <tr>
-              <th class="col-index">#</th>
-              <th>Titre</th>
-              <th>Album / Fichier</th>
-              <th class="col-time">
-                <svg viewBox="0 0 24 24" width="16" height="16"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm.8 10.9-4.3 2.5-.8-1.4L11 12V6h2v5.5l-.2.3Z"/></svg>
-              </th>
-              <th class="col-actions"></th>
-            </tr>
-          </thead>
-          <tbody id="playlist-body"></tbody>
-        </table>
-      </section>
-    </main>
-
-    <!-- Player bar -->
-    <footer class="player-bar">
-      <div class="now-playing">
-        <div class="now-cover" id="now-cover">🎵</div>
-        <div class="now-info">
-          <div id="now-title" class="now-title">Aucun morceau</div>
-          <div id="now-artist" class="now-artist muted">—</div>
-        </div>
-        <button id="like-btn" class="icon-btn" title="Aimer">
-          <svg viewBox="0 0 24 24"><path d="M12 21s-6.7-4.35-9.3-8.1C1.1 10.6 1.5 7.4 4 5.7c2.1-1.5 4.9-1 6.5.9L12 8.2l1.5-1.6c1.6-1.9 4.4-2.4 6.5-.9 2.5 1.7 2.9 4.9 1.3 7.2C18.7 16.65 12 21 12 21Z"/></svg>
+        <button type="button" class="nav-menu-btn" id="navMenuBtn" aria-label="Ouvrir le menu" aria-controls="mobileNavSheet" aria-expanded="false">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+            <path d="M4 7h16M4 12h16M4 17h16"/>
+          </svg>
         </button>
       </div>
+    </nav>
+  </header>
 
-      <div class="player-controls">
-        <div class="control-buttons">
-          <button id="shuffle-btn" class="icon-btn" title="Aléatoire">
-            <svg viewBox="0 0 24 24"><path d="M16 3h5v5h-2V6.4l-4.3 4.3-1.4-1.4L17.6 5H16V3ZM3 6h4.5l7 7 1.9-1.9 1.4 1.4L15.4 15l3.4 3.4V17h2v5h-5v-2h1.6l-2.9-2.9-7-7H3V6Zm0 12h4.5l3-3-1.4-1.4-2.6 2.6H3v1.8Z"/></svg>
-          </button>
-          <button id="prev-btn" class="icon-btn" title="Précédent">
-            <svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14l-11-7 11-7Z"/></svg>
-          </button>
-          <button id="play-btn" class="play-btn" title="Lecture / Pause">
-            <svg id="play-icon" viewBox="0 0 24 24"><path d="M8 5v14l11-7L8 5Z"/></svg>
-            <svg id="pause-icon" viewBox="0 0 24 24" hidden><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>
-          </button>
-          <button id="next-btn" class="icon-btn" title="Suivant">
-            <svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7L4 5Z"/></svg>
-          </button>
-          <button id="repeat-btn" class="icon-btn" title="Répéter">
-            <svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7Zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4Z"/></svg>
-          </button>
-        </div>
-        <div class="seek-row">
-          <span id="current-time" class="time">0:00</span>
-          <input id="seek-bar" type="range" min="0" max="100" value="0" step="0.1" />
-          <span id="duration-time" class="time">0:00</span>
-        </div>
-      </div>
-
-      <div class="volume-controls">
-        <button id="mute-btn" class="icon-btn" title="Muet">
-          <svg id="vol-icon" viewBox="0 0 24 24"><path d="M4 9v6h4l5 5V4L8 9H4Zm11.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4Z"/></svg>
-        </button>
-        <input id="volume-bar" type="range" min="0" max="1" value="0.8" step="0.01" />
-      </div>
-    </footer>
+  <div class="notif-inbox" id="notifInbox" aria-hidden="true">
+    <div class="notif-inbox-head">
+      <div class="notif-inbox-title">Notifications</div>
+      <button type="button" class="notif-mark-all" onclick="window.markAllRead?.()">Tout lire</button>
+    </div>
+    <div class="notif-list" id="notifList"></div>
   </div>
 
-  <audio id="audio" preload="metadata"></audio>
+  <main id="mainHome">
+    <section class="hero" id="hero" aria-label="Nouveautés">
+      <div class="hero__bg-stack" aria-hidden="true">
+        <div class="hero__bg is-visible" id="heroBgA"></div>
+        <div class="hero__bg" id="heroBgB"></div>
+      </div>
+      <div class="hero__grad hero__grad--bottom"></div>
+      <div class="hero__grad hero__grad--side"></div>
+      <div class="hero__inner">
+        <div class="hero__content" id="heroContent">
+          <p class="hero__label">Nouveautés</p>
+          <span class="hero__badge" id="heroBadge">Nouveau</span>
+          <h1 class="hero__title" id="heroTitle">InterFilm</h1>
+          <p class="hero__desc" id="heroDesc">Films & séries 100% VF — gratuit.</p>
+          <div class="hero__meta" id="heroMeta"></div>
+          <div class="hero__actions">
+            <button class="btn btn--primary btn--xl" id="heroInfo" type="button">Voir les détails</button>
+            <button class="btn btn--glass btn--xl" id="heroList" type="button">+ Ma liste</button>
+          </div>
+        </div>
+      </div>
+      <div class="hero__dots" id="heroDots"></div>
+    </section>
 
-  <script src="/app.js"></script>
+    <section class="fr-section" aria-label="Les Franchises">
+      <header class="fr-head">
+        <h2 class="fr-title"><span class="fr-title-w">Les</span> <span class="fr-title-g">Franchises</span></h2>
+        <p class="fr-lede">Univers cultes — Marvel, Disney, Warner, Star Wars et plus.</p>
+      </header>
+      <div class="fr-rail-wrap">
+        <button type="button" class="fr-arrow fr-arrow--prev" onclick="window.slideStudioBar?.(-1)" aria-label="Franchises précédentes">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+        </button>
+        <div class="fr-rail studio-bar" id="studioBar"></div>
+        <button type="button" class="fr-arrow fr-arrow--next" onclick="window.slideStudioBar?.(1)" aria-label="Franchises suivantes">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
+        </button>
+      </div>
+      <div class="fr-actions studio-bar-actions">
+        <button type="button" class="fr-more see-all" onclick="window.toggleStudioBarExpand?.()">Tout afficher</button>
+      </div>
+    </section>
+
+    <section class="continue-section" id="contSection" hidden aria-label="Continuer à regarder">
+      <div class="row__header">
+        <h2 class="row__title">Continuer <span>à regarder</span></h2>
+        <button type="button" class="row__see-all" onclick="window.clearHistory?.()">Tout effacer</button>
+      </div>
+      <div class="row__carousel">
+        <button type="button" class="row__arrow row__arrow--prev" aria-label="Précédent">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+        </button>
+        <div class="row__track" id="contRowInner"></div>
+        <button type="button" class="row__arrow row__arrow--next" aria-label="Suivant">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
+        </button>
+      </div>
+    </section>
+
+    <section class="premium-banner premium-banner--v2" aria-label="Premium">
+      <div class="premium-banner__glow" aria-hidden="true"></div>
+      <div class="premium-banner__grid">
+        <div class="premium-banner__copy">
+          <div class="premium-banner__eyebrow">
+            <span class="premium-banner__crown" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5zm0 3v-1h14v1c0 .55-.45 1-1 1H6c-.55 0-1-.45-1-1z"/></svg>
+            </span>
+            InterFilm VIP
+          </div>
+          <h2 class="premium-banner__title">Passez <em>Premium</em></h2>
+          <p class="premium-banner__lead">Zéro pub, avant-premières exclusives, profils multiples et téléchargements — le cinéma sans compromis.</p>
+          <ul class="premium-banner__perks">
+            <li><span aria-hidden="true">✓</span> Zéro pub avant films &amp; épisodes</li>
+            <li><span aria-hidden="true">✓</span> +4 jours d'avant-première</li>
+            <li><span aria-hidden="true">✓</span> Bannières &amp; avatars exclusifs</li>
+            <li><span aria-hidden="true">✓</span> 3 profils · TV 24/7 · liste illimitée</li>
+            <li><span aria-hidden="true">✓</span> Téléchargements de films</li>
+          </ul>
+        </div>
+        <div class="premium-banner__offer">
+          <div class="premium-banner__price-card">
+            <span class="premium-banner__price-label">Pass VIP</span>
+            <div class="premium-banner__price-row">
+              <span class="premium-banner__price">5€</span>
+              <span class="premium-banner__price-unit">/ mois</span>
+            </div>
+            <p class="premium-banner__price-note">Formules 1, 2, 6 ou 12 mois · activation sous 24h</p>
+            <ul class="premium-banner__trust">
+              <li>PayPal sécurisé</li>
+              <li>Sans engagement</li>
+            </ul>
+            <button type="button" class="btn btn--primary btn--lg premium-banner__cta" id="premiumBannerBtn">Devenir VIP</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="rows" id="contentRows"></div>
+  </main>
+
+  <section id="studioView" class="fr-view" hidden>
+    <div class="fr-view-ambient" id="studioBackground" aria-hidden="true"></div>
+    <div class="fr-view-grain" aria-hidden="true"></div>
+    <div class="fr-view-shell">
+      <header class="fr-view-mast">
+        <button type="button" class="fr-view-back" onclick="window.closeStudioView?.()">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+          Accueil
+        </button>
+        <h2 class="fr-view-title" id="studioTitle"></h2>
+        <p class="fr-view-lede" id="studioLede">Films &amp; séries de l’univers</p>
+      </header>
+      <div class="fr-view-media" id="studioMediaChips" role="tablist" aria-label="Type de contenu">
+        <button type="button" class="fr-media-btn is-active" data-media="movie" role="tab" aria-selected="true">Films</button>
+        <button type="button" class="fr-media-btn" data-media="tv" role="tab" aria-selected="false">Séries</button>
+      </div>
+      <div class="fr-view-chips studio-chips" id="studioGenreChips"></div>
+      <div class="fr-view-grid studio-grid" id="studioGrid"></div>
+      <div class="fr-view-more studio-load-more" id="studioLoadMoreWrap" hidden>
+        <button type="button" class="fr-view-load" onclick="window.loadMoreStudio?.()">Charger plus</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="view-panel catalogue-view" id="catalogueView" hidden>
+    <div class="catalogue-view__head">
+      <div class="catalogue-view__titles">
+        <h2 class="catalogue-glow-title">Catalogue <span>InterFilm</span></h2>
+        <p class="catalogue-sub">Tous les films & séries en VF — filtres par genre</p>
+      </div>
+    </div>
+    <div class="catalogue-chips filter-chips" id="catalogueChips"></div>
+    <div class="view-panel__grid catalogue-grid" id="catalogueGrid"></div>
+    <div class="catalogue-load-more" id="catalogueLoadMore" hidden>
+      <button type="button" class="btn btn--catalogue-load" onclick="window.loadMoreCatalogue?.()">Charger plus</button>
+    </div>
+  </section>
+
+  <section class="view-panel" id="listView" hidden>
+    <div class="view-panel__head">
+      <button type="button" class="btn btn--ghost" id="listBack">← Accueil</button>
+      <h2>Ma liste</h2>
+    </div>
+    <div class="view-panel__grid" id="listGrid"></div>
+    <p class="view-panel__empty" id="listEmpty" hidden>Votre liste est vide. Ajoutez des titres depuis une fiche.</p>
+  </section>
+
+  <section id="top10View" class="t10" hidden>
+    <div class="t10-ambient" id="chart10Ambient" aria-hidden="true"></div>
+    <div class="t10-grain" aria-hidden="true"></div>
+    <div class="t10-shell">
+      <div id="chart10Error" class="t10-err" role="alert" hidden></div>
+
+      <header class="t10-mast">
+        <p class="t10-brand">InterFilm</p>
+        <h1 class="t10-display">Top 10</h1>
+        <p class="t10-lede">La semaine · films &amp; séries les mieux notés</p>
+      </header>
+
+      <div id="chart10Lead" class="t10-lead"></div>
+
+      <section class="t10-podium" id="chart10PodiumWrap" aria-labelledby="t10PodiumT" hidden>
+        <div class="t10-section-head">
+          <h2 id="t10PodiumT" class="t10-section-title">Podium</h2>
+          <p class="t10-section-sub">Rangs 02 et 03</p>
+        </div>
+        <div id="chart10Podium" class="t10-podium-grid"></div>
+      </section>
+
+      <section class="t10-runway" id="chart10RunwayWrap" aria-labelledby="t10RunwayT" hidden>
+        <div class="t10-section-head">
+          <h2 id="t10RunwayT" class="t10-section-title">Classement</h2>
+          <p class="t10-section-sub">Rangs 04 — 10</p>
+        </div>
+        <ol id="chart10Tracks" class="t10-runway-list" start="4"></ol>
+      </section>
+    </div>
+  </section>
+
+  <section id="demandesView" class="demandes-page" hidden>
+    <div class="demandes-shell">
+      <header class="demandes-top">
+        <button type="button" class="demandes-back" onclick="window.goHome?.()">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+          Accueil
+        </button>
+        <button type="button" class="demandes-cta-btn" id="demandesCtaBtn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          Faire une demande
+        </button>
+      </header>
+
+      <div class="demandes-hero">
+        <p class="demandes-kicker"><span class="demandes-kicker-dot"></span> Communauté</p>
+        <h1 class="demandes-hero-title">Demandes</h1>
+        <p class="demandes-hero-lead">Proposez un film ou une série manquant au catalogue. Votez pour faire remonter les titres prioritaires.</p>
+        <div class="demandes-stats">
+          <div class="demandes-stat">
+            <span class="demandes-stat-num" id="demStatTotal">—</span>
+            <span class="demandes-stat-label">Total</span>
+          </div>
+          <div class="demandes-stat">
+            <span class="demandes-stat-num" id="demStatRecent">—</span>
+            <span class="demandes-stat-label">Cette semaine</span>
+          </div>
+          <div class="demandes-stat">
+            <span class="demandes-stat-num" id="demStatDone">—</span>
+            <span class="demandes-stat-label">Ajoutées</span>
+          </div>
+        </div>
+      </div>
+
+      <section class="demandes-podium" id="demandesPodium" aria-label="Top 3 des plus votés" hidden>
+        <div class="demandes-podium-head">
+          <h2 class="demandes-podium-title">Classement</h2>
+          <p class="demandes-podium-sub">Top 3 des plus votés</p>
+        </div>
+        <div class="demandes-podium-track" id="demandesPodiumTrack"></div>
+      </section>
+
+      <div class="demandes-filters demandes-filters--v2">
+        <div class="demandes-type-pills">
+          <button type="button" class="demandes-filter-btn active" onclick="window.setDemandesFilter('all',this)" data-dtype="all">Tout</button>
+          <button type="button" class="demandes-filter-btn" onclick="window.setDemandesFilter('movie',this)" data-dtype="movie">Films</button>
+          <button type="button" class="demandes-filter-btn" onclick="window.setDemandesFilter('series',this)" data-dtype="series">Séries</button>
+        </div>
+        <div class="demandes-sort-wrap">
+          <span class="demandes-sort-label">Trier</span>
+          <div class="demandes-sort-pills" id="demandesSortPills">
+            <button type="button" class="demandes-sort-btn active" data-sort="popular" onclick="window.setDemandesSort('popular',this)">Les plus votés</button>
+            <button type="button" class="demandes-sort-btn" data-sort="recent" onclick="window.setDemandesSort('recent',this)">Plus récents</button>
+            <button type="button" class="demandes-sort-btn" data-sort="pending" onclick="window.setDemandesSort('pending',this)">En attente</button>
+            <button type="button" class="demandes-sort-btn" data-sort="approved" onclick="window.setDemandesSort('approved',this)">Ajoutés</button>
+          </div>
+        </div>
+      </div>
+      <div class="demandes-list-head" id="demandesListHead" hidden></div>
+      <div class="demandes-list" id="demandesList">
+        <div class="demandes-loading">Chargement…</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="sansPubView" class="sans-pub-page" hidden>
+    <div class="sp-page-shell">
+      <div class="sp-eyebrow">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+        Sans pub
+      </div>
+      <h1 class="sp-title" id="spTitle">Contourner le pop-up du lecteur</h1>
+      <p class="sp-lead">Ce n’est pas un abonnement VIP. Tu restes en compte gratuit et tu désactives temporairement les pubs du lecteur en regardant des publicités partenaires.</p>
+
+      <div id="spLoginGate" class="sp-login-gate" hidden>
+        <p>Connecte-toi avec Discord pour gagner un pass Sans pub et suivre ton timer.</p>
+        <button type="button" class="sp-btn sp-btn--accent" id="spLoginBtn">Se connecter</button>
+      </div>
+
+      <div id="spMainBody">
+        <div class="sp-vip-note" id="spVipNote" hidden>
+          Tu es VIP : le lecteur est déjà sans pubs. Le pass temporaire reste utile pour les comptes gratuits.
+        </div>
+
+        <div class="sp-status is-idle" id="spStatusCard">
+          <div class="sp-status-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          </div>
+          <div class="sp-status-body">
+            <div class="sp-status-label" id="spStatusTitle">Statut actuel</div>
+            <p class="sp-status-desc" id="spStatusDesc">Sans pass : le pop-up pubs s’affiche à chaque film ou épisode.</p>
+          </div>
+          <div class="sp-status-timer" id="spStatusTimer" hidden></div>
+        </div>
+
+        <div class="sp-active-pass" id="spActivePass" hidden>
+          <div class="sp-active-pass-top">
+            <div class="sp-active-pass-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+            </div>
+            <div class="sp-active-pass-copy">
+              <p class="sp-active-pass-kicker">Pass en cours</p>
+              <h2 class="sp-active-pass-title" id="spActivePassTitle">Pop-up masqué</h2>
+              <p class="sp-active-pass-desc" id="spActivePassDesc">Il te reste du temps sans pop-up dans le lecteur.</p>
+            </div>
+          </div>
+          <div class="sp-active-pass-note" id="spActivePassNote">
+            Tu ne peux pas relancer une offre tant que cette période n’est pas terminée. Reviens ici après expiration pour choisir une nouvelle offre.
+          </div>
+        </div>
+
+        <div class="sp-offers" id="spOffersGrid"></div>
+
+        <button type="button" class="sp-vip-banner" id="spVipCta">
+          <span class="sp-vip-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5zm0 3v-1h14v1c0 .55-.45 1-1 1H6c-.55 0-1-.45-1-1z"/></svg>
+          </span>
+          <span class="sp-vip-text">
+            <div class="sp-vip-title">Zéro pub à vie ?</div>
+            <p class="sp-vip-desc">Le Pass VIP retire le pop-up définitivement (+ avant-premières et autres avantages).</p>
+          </span>
+          <span class="sp-vip-arrow" aria-hidden="true">→</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <div id="spUnlockPanel" class="sp-unlock-modal" hidden aria-hidden="true">
+    <div class="sp-unlock-backdrop" id="spUnlockBackdrop" aria-hidden="true"></div>
+    <div class="sp-unlock-dialog" role="dialog" aria-modal="true" aria-labelledby="spUnlockTitle">
+      <button type="button" class="sp-unlock-close" id="spCancelUnlockBtn" aria-label="Fermer">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+      <p class="sp-unlock-kicker">Sans pub</p>
+      <h2 class="sp-unlock-title" id="spUnlockTitle">1 heure sans pub</h2>
+      <p class="sp-unlock-step" id="spUnlockStep">Étape 1 / 10</p>
+      <div class="sp-progress-row">
+        <div class="sp-progress-track" aria-hidden="true"><div class="sp-progress-fill" id="spUnlockFill"></div></div>
+        <div class="sp-progress-count" id="spUnlockCount">0 / 10</div>
+      </div>
+      <p class="sp-unlock-hint" id="spUnlockHint">Ouvre chaque pub. Tu valides uniquement à la fin.</p>
+      <div class="sp-ad-warn" role="note">
+        Des pubs +18 peuvent s’ouvrir. Ferme-les après le clic — InterFilm n’en est pas responsable.
+      </div>
+      <p class="sp-unlock-status" id="spUnlockStatus"></p>
+      <div class="sp-btn-actions">
+        <button type="button" class="sp-btn sp-btn--primary" id="spNextAdBtn">Ouvrir une pub</button>
+        <button type="button" class="sp-btn sp-btn--confirm" id="spConfirmAdBtn" hidden disabled>Valider</button>
+      </div>
+    </div>
+  </div>
+
+  <section id="reviewsView" class="reviews-page" hidden>
+    <div class="reviews-shell">
+      <header class="reviews-hero">
+        <div class="reviews-hero-top">
+          <button type="button" class="btn btn--ghost btn--sm" onclick="window.goHome?.()">← Accueil</button>
+        </div>
+        <div class="reviews-kicker"><span class="reviews-kicker-dot"></span> Communauté InterFilm</div>
+        <h1 class="reviews-hero-title">
+          <span class="reviews-hero-title-text">Avis de la <span>communauté</span></span>
+          <span class="reviews-rating" id="reviewsSummary" aria-live="polite">
+            <span class="reviews-rating-stars" id="reviewsSummaryStars" aria-hidden="true"></span>
+            <span class="reviews-rating-meta" id="reviewsSummaryMeta">— (0)</span>
+          </span>
+        </h1>
+        <p class="reviews-hero-lead">Découvrez ce que pensent les membres d'InterFilm. Les avis les plus appréciés remontent en tête de liste.</p>
+      </header>
+      <div class="cm-sort-bar">
+        <button type="button" class="cm-sort-btn active" data-reviews-sort="top" onclick="window.setReviewsSort('top')">Les plus likés</button>
+        <button type="button" class="cm-sort-btn" data-reviews-sort="recent" onclick="window.setReviewsSort('recent')">Plus récents</button>
+      </div>
+      <div id="reviewsComposer"></div>
+      <div id="reviewsList"></div>
+    </div>
+  </section>
+
+  <section id="faqView" hidden>
+    <div class="faq-page">
+      <div class="faq-shell">
+        <div class="faq-top">
+          <button type="button" class="faq-back" onclick="window.goHome?.()">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m15 18-6-6 6-6"/></svg>
+            Retour
+          </button>
+        </div>
+
+        <header class="faq-hero">
+          <div class="faq-kicker"><span class="faq-kicker-dot" aria-hidden="true"></span> Centre d'aide</div>
+          <h1 class="faq-hero-title">Questions fréquentes</h1>
+          <p class="faq-hero-lead">Tout ce qu’il faut savoir sur le streaming, ton compte, le VIP et le dépannage.</p>
+          <label class="faq-search" for="faqSearch">
+            <svg class="faq-search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input type="search" id="faqSearch" class="faq-search-input" placeholder="Rechercher une question…" autocomplete="off" oninput="window.filterFaq?.()">
+          </label>
+          <div class="faq-stats">
+            <div class="faq-stat"><span class="faq-stat-num" id="faqStatCount">0</span><span class="faq-stat-label">réponses</span></div>
+            <div class="faq-stat"><span class="faq-stat-num">7j/7</span><span class="faq-stat-label">support</span></div>
+            <div class="faq-stat"><span class="faq-stat-num">Discord</span><span class="faq-stat-label">communauté</span></div>
+          </div>
+        </header>
+
+        <div class="faq-layout">
+          <div class="faq-content">
+            <nav class="faq-cats" id="faqCats" aria-label="Catégories FAQ"></nav>
+            <div class="faq-accordion" id="faqAccordion"></div>
+            <div class="faq-no-results" id="faqNoResults">
+              <div class="faq-no-results-icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              </div>
+              <div class="faq-no-results-title">Aucun résultat</div>
+              <p class="faq-no-results-text">Essaie un autre mot-clé, ou contacte le staff sur Discord.</p>
+            </div>
+          </div>
+
+          <aside class="faq-aside">
+            <div class="faq-help">
+              <div class="faq-help-kicker">Besoin d’aide ?</div>
+              <h2 class="faq-help-title">Rejoins le Discord</h2>
+              <p class="faq-help-text">Annonces, support et communauté InterFilm en direct.</p>
+              <a href="https://discord.gg/eht9QdgAH9" target="_blank" rel="noopener" class="faq-discord-btn">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.317 4.37a19.8 19.8 0 0 0-4.885-1.515.07.07 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.08.08 0 0 0-.079-.037A19.74 19.74 0 0 0 3.677 4.37a.09.09 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.08.08 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.08.08 0 0 0 .084-.028 14.09 14.09 0 0 0 1.226-1.994.08.08 0 0 0-.041-.106 13.1 13.1 0 0 1-1.872-.892.08.08 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.08.08 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.08.08 0 0 1 .078.01c.12.098.246.198.373.292a.08.08 0 0 1-.006.127 12.3 12.3 0 0 1-1.873.892.08.08 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.08.08 0 0 0 .084.028 19.84 19.84 0 0 0 6.002-3.03.08.08 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.06.06 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/></svg>
+                Rejoindre Discord
+              </a>
+            </div>
+            <div class="faq-help faq-help--ticket">
+              <div class="faq-help-kicker">Staff</div>
+              <h2 class="faq-help-title">Ouvrir un ticket</h2>
+              <p class="faq-help-text">Décris ton problème, on te répond au plus vite.</p>
+              <textarea id="faqCustomInput" class="faq-ask-input" placeholder="Source, épisode, compte…" rows="4"></textarea>
+              <button type="button" class="faq-ask-btn" onclick="window.submitFaqQuestion?.()">Envoyer un ticket</button>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="tvView" hidden></section>
+
+  <footer class="footer site-footer">
+    <div class="footer-shell">
+      <div class="footer__grid">
+        <div class="footer__col footer__col--brand">
+          <div class="footer__brand">
+            <img src="assets/logo.png" alt="" width="36" height="36" class="footer__logo-img">
+            <div class="footer__brand-text">
+              <span class="footer__brand-name">Inter<span class="footer__brand-accent">Film</span></span>
+              <span class="footer__brand-sub">Films & séries 100% VF</span>
+            </div>
+          </div>
+          <p class="footer__tagline">Streaming gratuit, sans publicité intrusive avant chaque lecture pour les VIP. Rejoins la communauté.</p>
+          <div class="footer__socials">
+            <a href="https://discord.gg/eht9QdgAH9" target="_blank" rel="noopener" class="footer__social footer__social--discord" title="Discord">
+              <svg viewBox="0 0 127.14 96.36" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M107.7,8.07A105.15,105.15,0,0,0,81.47,0a72.06,72.06,0,0,0-3.36,6.83A97.68,97.68,0,0,0,49,6.83,72.37,72.37,0,0,0,45.64,0,105.89,105.89,0,0,0,19.39,8.09C2.79,32.65-1.71,56.6.54,80.21h0A105.73,105.73,0,0,0,32.71,96.36,77.7,77.7,0,0,0,39.6,85.25a68.42,68.42,0,0,1-10.85-5.18c.91-.66,1.8-1.34,2.66-2a75.57,75.57,0,0,0,64.32,0c.87.71,1.76,1.39,2.66,2a68.68,68.68,0,0,1-10.87,5.19,77,77,0,0,0,6.89,11.1A105.25,105.25,0,0,0,126.6,80.22h0C129.24,52.84,122.09,29.11,107.7,8.07ZM42.45,65.69C36.18,65.69,31,60,31,53s5-12.74,11.43-12.74S54,46,53.89,53,48.84,65.69,42.45,65.69Zm42.24,0C78.41,65.69,73.31,60,73.31,53s5-12.74,11.43-12.74S96.3,46,96.19,53,91.08,65.69,84.69,65.69Z"/></svg>
+              Discord
+            </a>
+            <a href="https://www.tiktok.com/@interfilm3" target="_blank" rel="noopener" class="footer__social footer__social--tiktok" title="TikTok">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5.8 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1.84-.1z"/></svg>
+              TikTok
+            </a>
+          </div>
+        </div>
+        <div class="footer__col">
+          <h4>Navigation</h4>
+          <a href="/" data-footer="home"><svg class="footer__link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>Accueil</a>
+          <a href="/liste" data-footer="list"><svg class="footer__link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>Ma liste</a>
+          <a href="/top10" data-footer="top10"><svg class="footer__link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>Top 10</a>
+          <a href="/catalogue" data-footer="catalogue"><svg class="footer__link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>Catalogue</a>
+          <a href="/demandes" data-footer="demandes"><svg class="footer__link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>Demandes</a>
+          <a href="/avis" data-footer="reviews"><svg class="footer__link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>Avis</a>
+          <a href="/faq" data-footer="faq"><svg class="footer__link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>FAQ</a>
+          <a href="#" id="footerPremium"><svg class="footer__link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 17l-6.2 4.3 2.4-7.4L2 9.4h7.6z"/></svg>Devenir VIP</a>
+        </div>
+        <div class="footer__col">
+          <h4>Légal & Support</h4>
+          <a href="#" id="footerDmca"><svg class="footer__link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>DMCA / Copyright</a>
+          <a href="#" id="footerTerms"><svg class="footer__link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>Conditions</a>
+          <a href="#" id="footerContact"><svg class="footer__link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>Contact & Support</a>
+          <a href="#" id="footerPrivacy"><svg class="footer__link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Confidentialité</a>
+          <a href="https://discord.gg/eht9QdgAH9" target="_blank" rel="noopener"><svg class="footer__link-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028 14.09 14.09 0 0 0 1.226-1.994.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/></svg>Serveur Discord</a>
+        </div>
+      </div>
+      <div class="footer__bottom">
+        <p class="footer__copy">InterFilm n'héberge aucun fichier vidéo sur ses serveurs.</p>
+        <p class="footer__copy footer__copy--muted">© 2026 InterFilm — Tous droits réservés.</p>
+      </div>
+    </div>
+  </footer>
+
+  <div class="modal-bg" id="modalBg" aria-hidden="true">
+    <button type="button" class="modal-close-btn" id="modalCloseBtn" aria-label="Fermer">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+    </button>
+    <div class="modal" id="modalBox">
+      <div id="modalContent"></div>
+    </div>
+  </div>
+
+  <div id="mobileNavSheet" class="mobile-nav-sheet" aria-hidden="true">
+    <div class="mobile-nav-sheet-backdrop" onclick="window.closeMobileNavSheet?.()"></div>
+    <div class="mobile-nav-sheet-panel" role="dialog" aria-label="Menu">
+      <div class="mobile-nav-sheet-handle" aria-hidden="true"></div>
+      <div class="mobile-nav-sheet-head">
+        <h3>Menu</h3>
+        <button type="button" class="mobile-nav-sheet-close" onclick="window.closeMobileNavSheet?.()" aria-label="Fermer">✕</button>
+      </div>
+      <div class="mobile-nav-list">
+        <p class="mobile-nav-label">Navigation</p>
+        <button type="button" class="mobile-nav-tile" id="mobileHomeBtn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+          <span>Accueil</span>
+        </button>
+        <button type="button" class="mobile-nav-tile" id="mobileListBtn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+          <span>Ma liste</span>
+        </button>
+        <button type="button" class="mobile-nav-tile" id="mobileSearchBtn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+          <span>Rechercher</span>
+        </button>
+
+        <div class="mobile-nav-sep" aria-hidden="true"></div>
+        <p class="mobile-nav-label">Parcourir</p>
+        <button type="button" class="mobile-nav-tile" id="mobileCatalogueBtn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+          <span>Catalogue</span>
+        </button>
+        <button type="button" class="mobile-nav-tile" id="mobileTop10Btn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21V10M12 21V3M16 21v-6"/></svg>
+          <span>Top 10</span>
+        </button>
+        <button type="button" class="mobile-nav-tile" id="mobileWheelBtn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v9l6 3"/></svg>
+          <span>Aléatoire</span>
+        </button>
+        <button type="button" class="mobile-nav-tile" id="mobileReviewsBtn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+          <span>Avis</span>
+        </button>
+        <button type="button" class="mobile-nav-tile" id="mobileTvBtn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="7" width="20" height="13" rx="2"/><path d="M8 21h8M12 7V3"/></svg>
+          <span>TV Direct</span>
+        </button>
+        <button type="button" class="mobile-nav-tile" id="mobileFaqBtn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <span>FAQ</span>
+        </button>
+
+        <div class="mobile-nav-sep" aria-hidden="true"></div>
+        <p class="mobile-nav-label">Extras</p>
+        <button type="button" class="mobile-nav-tile mobile-nav-tile--action" id="mobileDemandesBtn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+          <span>Demandes</span>
+        </button>
+        <button type="button" class="mobile-nav-tile mobile-nav-tile--action" id="mobileSansPubBtn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5L6 9H2v6h4l5 4V5z"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+          <span>Sans pub</span>
+        </button>
+        <button type="button" class="mobile-nav-tile mobile-nav-tile--vip" id="mobilePremiumBtn">
+          <svg class="mobile-nav-ico--fill" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 17l-6.2 4.3 2.4-7.4L2 9.4h7.6z"/></svg>
+          <span>VIP</span>
+        </button>
+
+        <div class="mobile-nav-sep" aria-hidden="true"></div>
+        <button type="button" class="mobile-nav-tile mobile-nav-tile--muted" id="mobileDiscordBtn">
+          <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028 14.09 14.09 0 0 0 1.226-1.994.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/></svg>
+          <span>Discord</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="search-bg" id="searchBg" aria-hidden="true">
+    <div class="search-panel">
+      <header class="search-top">
+        <div class="search-top-head">
+          <div class="search-brand">
+            <span class="search-kicker">InterFilm</span>
+            <h2 class="search-title">Rechercher un titre ou une personne</h2>
+          </div>
+          <span class="search-hint">Échap pour fermer</span>
+        </div>
+        <div class="search-hd">
+          <svg class="search-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+          <input type="search" id="searchInput" placeholder="Film, série, acteur…" autocomplete="off" enterkeyhint="search">
+          <button type="button" class="search-close" id="searchCloseBtn" aria-label="Fermer">✕</button>
+        </div>
+        <div class="search-filters">
+          <button type="button" class="chip active" data-filter="all">Tout</button>
+          <button type="button" class="chip" data-filter="movie">Films</button>
+          <button type="button" class="chip" data-filter="tv">Séries</button>
+          <button type="button" class="chip" data-filter="person">Acteurs</button>
+        </div>
+        <div class="search-popular-chips" id="trendChips"></div>
+      </header>
+      <div class="search-body">
+        <div id="searchDefault">
+          <div id="recentSearchesWrap" class="search-recent" hidden>
+            <div class="search-label search-label--row">
+              <span>Recherches récentes</span>
+              <button type="button" class="search-recent-clear" id="clearRecentSearches">Effacer</button>
+            </div>
+            <div class="search-recent-list" id="recentSearches"></div>
+          </div>
+          <div class="search-label">Tendances du moment</div>
+          <div class="search-grid" id="trendResults"></div>
+        </div>
+        <div id="searchResultsWrap" hidden>
+          <div class="search-label" id="searchResultsLabel"></div>
+          <div class="search-grid" id="searchResults"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="rw" id="wheelBg" role="dialog" aria-modal="true" aria-labelledby="wheelModalTitle" hidden>
+    <div class="rw-ambient" id="wheelAmbient" aria-hidden="true"></div>
+    <div class="rw-grain" aria-hidden="true"></div>
+    <button type="button" class="rw-close" onclick="window.closeWheel?.()" aria-label="Fermer">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+    </button>
+    <div class="rw-shell">
+      <header class="rw-mast">
+        <p class="rw-brand">InterFilm</p>
+        <h2 class="rw-display" id="wheelModalTitle">Aléatoire</h2>
+        <p class="rw-lede">Tourne la roue — le genre décide, le film t’attend.</p>
+      </header>
+
+      <div class="rw-stage" id="wheelStage">
+        <div class="rw-wheel-frame">
+          <div class="rw-orbit" aria-hidden="true"></div>
+          <div class="rw-wheel" id="wheelWrap">
+            <div class="rw-pointer" id="wheelArrow" aria-hidden="true">
+              <svg viewBox="0 0 40 52" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M20 48L38 12H2L20 48Z" fill="currentColor"/>
+              </svg>
+            </div>
+            <canvas id="wheelCanvas" aria-hidden="true"></canvas>
+            <button type="button" class="rw-hub" id="wheelSpinBtn" onclick="window.spinWheel?.()">
+              <span class="rw-hub-label">Lancer</span>
+            </button>
+          </div>
+        </div>
+        <p class="rw-hint" id="wheelHint">Appuie sur le centre pour lancer</p>
+      </div>
+
+      <div class="rw-result" id="wheelResult" hidden>
+        <article class="rw-reveal">
+          <div class="rw-reveal-media" aria-hidden="true">
+            <img class="rw-reveal-bg" id="wheelResultBg" alt="" hidden>
+            <div class="rw-reveal-veil"></div>
+          </div>
+          <div class="rw-reveal-copy">
+            <span class="rw-reveal-genre" id="wheelResultGenre"></span>
+            <p class="rw-reveal-tag" id="wheelResultMeta"></p>
+            <h3 class="rw-reveal-title" id="wheelResultTitle"></h3>
+            <div class="rw-reveal-actions">
+              <button type="button" class="rw-btn rw-btn--primary" id="wheelWatchBtn">Voir la fiche</button>
+              <button type="button" class="rw-btn rw-btn--ghost" onclick="window.spinWheel?.()">Relancer</button>
+            </div>
+          </div>
+          <aside class="rw-reveal-poster" id="wheelResultImg" aria-hidden="true"></aside>
+        </article>
+      </div>
+    </div>
+  </div>
+
+  <!-- Gate TV Direct VIP -->
+  <div id="tvVipGateModal" class="tv-vip-gate" hidden onclick="if(event.target===this)window.closeTvVipGateModal()">
+    <div class="tv-vip-gate-dialog" onclick="event.stopPropagation()">
+      <div class="tv-vip-gate-atmos" aria-hidden="true"></div>
+      <button type="button" class="tv-vip-gate-close" onclick="window.closeTvVipGateModal()" aria-label="Fermer">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+      <div class="tv-vip-gate-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="15" rx="2"/><polyline points="17 2 12 7 7 2"/></svg>
+      </div>
+      <p class="tv-vip-gate-eyebrow">InterFilm · Accès VIP</p>
+      <h2 class="tv-vip-gate-title">TV Direct <span>illimitée</span></h2>
+      <p class="tv-vip-gate-stat"><strong>+1&nbsp;000</strong> chaînes disponibles</p>
+      <p class="tv-vip-gate-text">La TV en direct est réservée aux membres <strong>VIP</strong>. Débloque un catalogue live massif — sport, info, cinéma, divertissement — 24&nbsp;h/24, sans pub.</p>
+      <ul class="tv-vip-gate-perks">
+        <li><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg> Plus de 1&nbsp;000 chaînes FR &amp; internationales</li>
+        <li><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg> Sport, info, séries &amp; divertissement en live</li>
+        <li><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg> Inclus VIP : zéro pub, multi-profils, téléchargements</li>
+      </ul>
+      <button type="button" class="tv-vip-gate-btn" onclick="window.becomeVipFromTvGate()">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 2L3 7v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V7l-9-5z"/></svg>
+        Devenir VIP
+      </button>
+      <button type="button" class="tv-vip-gate-ghost" onclick="window.closeTvVipGateModal()">Plus tard</button>
+    </div>
+  </div>
+
+  <div id="vipExpiredModal" class="vx-modal" aria-hidden="true" role="presentation">
+    <div class="vx-card" role="dialog" aria-modal="true" aria-labelledby="vipExpiredTitle">
+      <button type="button" class="vx-close" onclick="window.closeVipExpiredPopup()" aria-label="Fermer">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+      <div class="vx-icon" aria-hidden="true">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor"><path d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5zm14 3c0 .6-.4 1-1 1H6c-.6 0-1-.4-1-1v-1h14v1z"/></svg>
+      </div>
+      <p class="vx-kicker">Abonnement VIP</p>
+      <h2 class="vx-title" id="vipExpiredTitle">Ton VIP a expiré</h2>
+      <p class="vx-text" id="vipExpiredLead">Ton accès VIP est terminé. Tu peux le renouveler — on ouvre un ticket de paiement.</p>
+      <div class="vx-actions">
+        <button type="button" class="vx-btn vx-btn--renew" id="vipExpiredRenewBtn" onclick="window.renewExpiredVipViaTicket()">
+          Renouveler · <span id="vipExpiredPrice">5€</span>
+        </button>
+        <button type="button" class="vx-btn vx-btn--plans" onclick="window.openVipPlansFromExpired()">Voir les formules</button>
+        <button type="button" class="vx-btn vx-btn--later" onclick="window.closeVipExpiredPopup()">Plus tard</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="premiumModal" class="vip-page" aria-hidden="true">
+    <div class="vip-page__bg" aria-hidden="true">
+      <div class="vip-page__mesh"></div>
+      <div class="vip-page__glow vip-page__glow--a"></div>
+      <div class="vip-page__glow vip-page__glow--b"></div>
+    </div>
+
+    <div class="vip-page__shell" id="premiumModalBox" role="dialog" aria-modal="true" aria-labelledby="vipPageTitle">
+      <header class="vip-page__top">
+        <button type="button" class="vip-page__back" onclick="window.closePremiumModal()" aria-label="Retour">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="m15 18-6-6 6-6"/></svg>
+          Accueil
+        </button>
+        <div class="vip-page__brand">
+          <span class="vip-page__logo">InterFilm</span>
+          <span class="vip-page__pill">VIP</span>
+        </div>
+        <button type="button" class="vip-page__x" onclick="window.closePremiumModal()" aria-label="Fermer">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </header>
+
+      <main class="vip-page__main">
+        <section class="vp-hero">
+          <p class="vp-hero__kicker">Pass VIP · InterFilm</p>
+          <h1 class="vp-hero__title" id="vipPageTitle">Paiement unique.<br><em>Renouvelle quand tu veux.</em></h1>
+          <p class="vp-hero__lead">Zéro pub, avant-premières, multi-profils, TV Direct et téléchargements. Formules 1, 2, 6 ou 12 mois — à partir de <strong>3,50&nbsp;€/mois</strong> en équivalent. Activation sous 24&nbsp;h.</p>
+          <a class="vp-hero__jump" href="#vpPlans">Voir les formules ↓</a>
+        </section>
+
+        <section class="vp-plans" id="vpPlans" aria-label="Formules Pass VIP">
+          <div class="vp-section-head">
+            <h2 class="vp-section-title">Choisis ta formule</h2>
+            <p class="vp-section-sub">1, 2, 6 ou 12 mois. Plus la durée est longue, plus tu économises.</p>
+          </div>
+
+          <div class="vp-frames" role="group" aria-label="Formules InterFilm VIP">
+            <article class="vp-frame vp-frame--free">
+              <div class="vp-frame__tag">Compte gratuit</div>
+              <h3 class="vp-frame__name">Gratuit</h3>
+              <div class="vp-frame__price">0€</div>
+              <p class="vp-frame__unit">1 profil · avec pub</p>
+              <ul class="vp-frame__list">
+                <li>Films &amp; séries 100% VF</li>
+                <li>Catalogue ouvert</li>
+                <li class="is-no">Pubs avant lecture</li>
+                <li class="is-no">1 profil seulement</li>
+                <li class="is-no">Pas d’avant-première</li>
+                <li class="is-no">Pas de téléchargements</li>
+                <li class="is-no">TV Direct limité</li>
+              </ul>
+              <p class="vp-frame__foot">Déjà inclus sur ton compte</p>
+            </article>
+
+            <button type="button" class="vp-frame vip-dur-btn active" data-months="1" data-price="5" onclick="window.selectVipDuration(this)">
+              <div class="vp-frame__tag">1 mois</div>
+              <h3 class="vp-frame__name">Pass VIP</h3>
+              <div class="vp-frame__price">5€</div>
+              <p class="vp-frame__unit">5€ · paiement unique</p>
+              <ul class="vp-frame__list">
+                <li>Zéro pub</li>
+                <li>+4 j d’avant-première</li>
+                <li>Jusqu’à 4 profils</li>
+                <li>TV Direct 24/7</li>
+                <li>Téléchargements</li>
+              </ul>
+              <span class="vp-frame__cta">Sélectionner</span>
+            </button>
+
+            <button type="button" class="vp-frame vip-dur-btn" data-months="2" data-price="9" onclick="window.selectVipDuration(this)">
+              <div class="vp-frame__tag vp-frame__tag--save">−10&nbsp;%</div>
+              <h3 class="vp-frame__name">Pass VIP</h3>
+              <div class="vp-frame__price">9€</div>
+              <p class="vp-frame__unit">Soit 4,50€/mois · 2 mois</p>
+              <ul class="vp-frame__list">
+                <li>Tous les avantages VIP</li>
+                <li>2 mois d’accès</li>
+                <li>Sans engagement auto</li>
+                <li>Activation &lt; 24 h</li>
+              </ul>
+              <span class="vp-frame__cta">Sélectionner</span>
+            </button>
+
+            <button type="button" class="vp-frame vip-dur-btn" data-months="6" data-price="24" onclick="window.selectVipDuration(this)">
+              <div class="vp-frame__tag vp-frame__tag--save">−20&nbsp;%</div>
+              <h3 class="vp-frame__name">Pass VIP</h3>
+              <div class="vp-frame__price">24€</div>
+              <p class="vp-frame__unit">Soit 4€/mois · 6 mois</p>
+              <ul class="vp-frame__list">
+                <li>Tous les avantages VIP</li>
+                <li>Demi-année calée</li>
+                <li>Sans engagement auto</li>
+                <li>Activation &lt; 24 h</li>
+              </ul>
+              <span class="vp-frame__cta">Sélectionner</span>
+            </button>
+
+            <button type="button" class="vp-frame vip-dur-btn vp-frame--best" data-months="12" data-price="42" onclick="window.selectVipDuration(this)">
+              <div class="vp-frame__tag vp-frame__tag--best">Populaire</div>
+              <h3 class="vp-frame__name">Pass VIP</h3>
+              <div class="vp-frame__price">42€</div>
+              <p class="vp-frame__unit">Soit 3,50€/mois · 12 mois</p>
+              <ul class="vp-frame__list">
+                <li>Tous les avantages VIP</li>
+                <li>Meilleur prix / mois</li>
+                <li>1 an tranquille</li>
+                <li>Activation &lt; 24 h</li>
+              </ul>
+              <span class="vp-frame__cta">Sélectionner</span>
+            </button>
+          </div>
+        </section>
+
+        <section class="vp-split" aria-label="Gratuit vs VIP">
+          <div class="vp-section-head">
+            <h2 class="vp-section-title">Gratuit ou Pass VIP</h2>
+            <p class="vp-section-sub">Paiement unique · pas de prélèvement automatique.</p>
+          </div>
+          <div class="vp-split__grid">
+            <article class="vp-split__card">
+              <h3>Compte gratuit</h3>
+              <p>1 profil · pubs avant lecture · catalogue VF</p>
+            </article>
+            <article class="vp-split__card vp-split__card--vip">
+              <h3>Pass VIP</h3>
+              <p>Jusqu’à 4 profils · zéro pub · avant-premières · TV · téléchargements</p>
+            </article>
+          </div>
+        </section>
+
+        <section class="vp-why" aria-label="Avantages InterFilm VIP">
+          <div class="vp-section-head">
+            <h2 class="vp-section-title">Pourquoi passer VIP&nbsp;?</h2>
+            <p class="vp-section-sub">Les vrais avantages InterFilm — ce que le gratuit ne donne pas.</p>
+          </div>
+
+          <div class="vp-why__grid">
+            <article class="vp-why__card">
+              <span class="vp-why__icon" aria-hidden="true">▶</span>
+              <h3>Zéro pub</h3>
+              <p>Plus de pubs avant les films et les épisodes. Tu lances, tu regardes.</p>
+            </article>
+            <article class="vp-why__card">
+              <span class="vp-why__icon" aria-hidden="true">＋</span>
+              <h3>+4 jours d’avant-première</h3>
+              <p>Accède aux nouveautés plus tôt que les comptes gratuits.</p>
+            </article>
+            <article class="vp-why__card">
+              <span class="vp-why__icon" aria-hidden="true">☰</span>
+              <h3>Jusqu’à 4 profils</h3>
+              <p>Salon VIP : chacun sa liste, son avatar, son historique et son style.</p>
+            </article>
+            <article class="vp-why__card">
+              <span class="vp-why__icon" aria-hidden="true">★</span>
+              <h3>Bannières &amp; avatars exclusifs</h3>
+              <p>Décos, polices et visuels réservés aux membres VIP.</p>
+            </article>
+            <article class="vp-why__card">
+              <span class="vp-why__icon" aria-hidden="true">TV</span>
+              <h3>TV Direct 24/7</h3>
+              <p>Chaînes FR &amp; internationales en live, inclus dans le Pass VIP.</p>
+            </article>
+            <article class="vp-why__card">
+              <span class="vp-why__icon" aria-hidden="true">⬇</span>
+              <h3>Téléchargements</h3>
+              <p>Télécharge tes films pour les regarder hors ligne.</p>
+            </article>
+          </div>
+
+          <div class="vp-table-wrap">
+            <table class="vp-table">
+              <thead>
+                <tr>
+                  <th>Avantage</th>
+                  <th>Gratuit</th>
+                  <th>Pass VIP</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>Catalogue VF</td><td class="is-yes">Oui</td><td class="is-yes">Oui</td></tr>
+                <tr><td>Sans pub</td><td class="is-no">Non</td><td class="is-yes">Oui</td></tr>
+                <tr><td>Avant-première +4 j</td><td class="is-no">Non</td><td class="is-yes">Oui</td></tr>
+                <tr><td>Profils</td><td class="is-no">1</td><td class="is-yes">Jusqu’à 4</td></tr>
+                <tr><td>Décos / avatars VIP</td><td class="is-no">Non</td><td class="is-yes">Oui</td></tr>
+                <tr><td>TV Direct</td><td class="is-no">Limité</td><td class="is-yes">24/7</td></tr>
+                <tr><td>Téléchargements</td><td class="is-no">Non</td><td class="is-yes">Oui</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="vp-steps" aria-label="Comment s’abonner">
+          <div class="vp-section-head">
+            <h2 class="vp-section-title">3 étapes</h2>
+          </div>
+          <ol class="vp-steps__list">
+            <li>
+              <span class="vp-steps__n">1</span>
+              <div>
+                <h3>Choisis ta formule</h3>
+                <p>1, 3, 6 ou 12 mois. Plus c’est long, plus tu économises.</p>
+              </div>
+            </li>
+            <li>
+              <span class="vp-steps__n">2</span>
+              <div>
+                <h3>Paie via PayPal</h3>
+                <p>Paiement unique et sécurisé. Aucun renouvellement automatique.</p>
+              </div>
+            </li>
+            <li>
+              <span class="vp-steps__n">3</span>
+              <div>
+                <h3>Profite du VIP</h3>
+                <p>Activation sous 24&nbsp;h. Tu peux aussi entrer un code VIP si l’équipe t’en a fourni un.</p>
+              </div>
+            </li>
+          </ol>
+        </section>
+
+        <section class="vp-faq" aria-label="FAQ VIP">
+          <div class="vp-section-head">
+            <h2 class="vp-section-title">Questions fréquentes</h2>
+          </div>
+          <div class="vp-faq__list">
+            <details class="vp-faq__item" open>
+              <summary>Comment fonctionne le Pass VIP&nbsp;?</summary>
+              <p>Tu choisis une durée, tu paies une fois via PayPal, puis ton VIP est activé sous 24&nbsp;h. Rien n’est prélevé ensuite automatiquement.</p>
+            </details>
+            <details class="vp-faq__item">
+              <summary>Que se passe-t-il à la fin de ma période&nbsp;?</summary>
+              <p>Ton accès VIP s’arrête à la fin de la durée choisie. Tu pourras repasser VIP quand tu veux — un renouvellement simple depuis le profil arrivera bientôt.</p>
+            </details>
+            <details class="vp-faq__item">
+              <summary>Quelle formule choisir&nbsp;?</summary>
+              <p>1 mois pour tester. 3 ou 6 mois pour un bon rythme. 12 mois pour le meilleur prix (3,33&nbsp;€/mois en équivalent).</p>
+            </details>
+            <details class="vp-faq__item">
+              <summary>Combien de temps pour l’activation&nbsp;?</summary>
+              <p>En général sous 24&nbsp;h après paiement. Tu peux aussi activer un code VIP fourni par l’équipe.</p>
+            </details>
+            <details class="vp-faq__item">
+              <summary>Combien de profils puis-je créer&nbsp;?</summary>
+              <p>Compte gratuit : 1 profil. Pass VIP : jusqu’à 4 profils dans le salon VIP, avec listes et historiques séparés.</p>
+            </details>
+            <details class="vp-faq__item">
+              <summary>Comment s’abonner&nbsp;?</summary>
+              <p>Choisis ta formule, clique sur Payer via PayPal, et suis les étapes. Tu peux aussi valider un code VIP en bas de page.</p>
+            </details>
+          </div>
+        </section>
+
+        <section class="vp-checkout" id="vpCheckout">
+          <div class="vp-checkout__card">
+            <div class="vp-checkout__left">
+              <p class="vp-checkout__label">Ta sélection</p>
+              <p class="vp-checkout__plan"><span class="js-premium-label">1 mois</span> · Pass VIP</p>
+              <p class="vp-checkout__hint" id="premiumSavings">Paiement unique · sans renouvellement automatique · activation sous 24&nbsp;h</p>
+            </div>
+            <div class="vp-checkout__right">
+              <div class="vp-checkout__price js-premium-price">5€</div>
+              <button type="button" id="premiumPayBtn" class="vp-checkout__cta" onclick="window.openPremiumMetiquer()">
+                <span class="vp-checkout__cta-full">Payer <span class="js-premium-cta-price">5€</span> via PayPal</span>
+                <span class="vp-checkout__cta-short">PayPal · <span class="js-premium-cta-price">5€</span></span>
+              </button>
+            </div>
+          </div>
+
+          <div class="vp-code">
+            <label class="vp-code__label" for="vipCodeInput">Tu as un code VIP&nbsp;?</label>
+            <div class="vp-code__row">
+              <input type="text" id="vipCodeInput" class="pm-code-input" placeholder="IF-XXXX-XXXX" autocomplete="off" spellcheck="false" oninput="this.value = this.value.toUpperCase()">
+              <button type="button" class="pm-code-btn" onclick="window.redeemVipCode()">Valider</button>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div id="staffPanelHost"></div>
+
+<div id="profileManagerModal" class="pm-modal" onclick="if(event.target===this)window.closeProfileManager()" aria-hidden="true">
+  <div class="pm-dialog pm-dialog--vip" role="dialog" aria-modal="true" aria-labelledby="pmVipTitle">
+    <div class="pm-stage" aria-hidden="true">
+      <div class="pm-stage-beam"></div>
+      <div class="pm-stage-beam pm-stage-beam--r"></div>
+      <div class="pm-stage-ring"></div>
+      <div class="pm-stage-grain"></div>
+      <div class="pm-stage-vignette"></div>
+    </div>
+    <header class="pm-mast">
+      <div class="pm-mast-brand">
+        <span class="pm-brand">InterFilm</span>
+        <span class="pm-vip-seal" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5zm0 2h14v2H5v-2z"/></svg>
+          Salon VIP
+        </span>
+      </div>
+      <div class="pm-mast-copy">
+        <h2 class="pm-vip-title" id="pmVipTitle">Gérer les <em>profils</em></h2>
+        <p class="pm-vip-sub">Chaque profil est égal — déco, couleur, avatar et listes à part. Discord = ton compte.</p>
+      </div>
+      <button type="button" class="pm-close" onclick="window.closeProfileManager()" aria-label="Fermer">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </header>
+    <div id="pmBody" class="pm-body"></div>
+    <div id="pmDecoSheet" class="pm-deco-sheet" hidden>
+      <div class="pm-deco-sheet-panel">
+        <div class="pm-deco-sheet-head">
+          <div>
+            <p class="pm-deco-sheet-eyebrow">Esthétique VIP</p>
+            <h3 class="pm-deco-sheet-title">Choisir une déco</h3>
+          </div>
+          <button type="button" class="pm-close" id="pmDecoSheetClose" aria-label="Fermer">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+        <div id="pmDecoSheetGrid" class="pm-deco-sheet-grid"></div>
+      </div>
+    </div>
+    <div id="pmFontSheet" class="pm-deco-sheet" hidden>
+      <div class="pm-deco-sheet-panel">
+        <div class="pm-deco-sheet-head">
+          <div>
+            <p class="pm-deco-sheet-eyebrow">Typographie</p>
+            <h3 class="pm-deco-sheet-title">Style du pseudo</h3>
+          </div>
+          <button type="button" class="pm-close" id="pmFontSheetClose" aria-label="Fermer">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+        <div id="pmFontSheetGrid" class="pm-font-sheet-grid"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<!-- FENÊTRE CHOIX D'AVATAR — style StreamFlix -->
+<div id="avatarModal" class="am-modal" onclick="if(event.target===this)closeAvatarModal()" aria-hidden="true">
+  <div class="am-dialog" role="dialog" aria-modal="true" aria-labelledby="amTitle">
+    <div class="am-glow" aria-hidden="true"></div>
+    <button type="button" class="am-close" onclick="closeAvatarModal()" aria-label="Fermer">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
+    <header class="am-head">
+      <h2 id="amTitle" class="am-title">Choisis une icône</h2>
+      <p class="am-sub">Clique sur un personnage pour l'appliquer à ton profil</p>
+      <nav class="am-tabs" id="avatarPackTabs" aria-label="Catalogues d'avatars"></nav>
+    </header>
+    <div id="avatarModalBody" class="am-body"></div>
+  </div>
+</div>
+
+<!-- FENÊTRE CRÉATION DE PROFIL (Nouveau Design) -->
+<div id="createProfileModal" style="position:fixed;inset:0;z-index:999999990;background:rgba(0,0,0,0.85);backdrop-filter:blur(16px);display:none;align-items:center;justify-content:center;padding:20px" onclick="if(event.target===this)window.closeCreateProfileModal()">
+  <div style="background:#0a0a0f;border:1px solid rgba(255,255,255,.05);border-radius:28px;width:100%;max-width:440px;padding:40px 32px;position:relative;box-shadow:0 40px 100px rgba(0,0,0,0.9)">
+    
+    <!-- Bouton Fermer -->
+    <button style="position:absolute;top:24px;right:24px;background:rgba(255,255,255,0.05);border:none;color:rgba(255,255,255,0.5);width:36px;height:36px;border-radius:50%;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:0.2s;" onmouseover="this.style.background='rgba(255,255,255,0.1)';this.style.color='#fff'" onmouseout="this.style.background='rgba(255,255,255,0.05)';this.style.color='rgba(255,255,255,0.5)'" onclick="window.closeCreateProfileModal()">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
+
+    <!-- En-tête -->
+    <h2 style="font-family:var(--ff-head);font-size:32px;font-weight:900;text-transform:uppercase;color:#fff;margin:0;letter-spacing:-1px;line-height:1;">NOUVEAU PROFIL</h2>
+    <div style="font-size:11px;color:rgba(255,255,255,0.4);font-weight:700;text-transform:uppercase;letter-spacing:1px;margin-top:6px;margin-bottom:36px;">Créez un espace personnalisé</div>
+
+    <!-- Choix Avatar -->
+    <div style="display:flex;flex-direction:column;align-items:center;margin-bottom:32px;">
+      <div style="position:relative;cursor:pointer;transition:0.3s;" onmouseover="this.style.transform='scale(1.05)'" onmouseout="this.style.transform='scale(1)'" onclick="window.openAvatarModal(-1)">
+        <div id="createProfileAvatarPreview" style="width:120px;height:120px;border-radius:50%;background:rgba(255,255,255,0.03);border:2px solid rgba(255,255,255,0.08);display:flex;align-items:center;justify-content:center;overflow:hidden;box-shadow:0 12px 30px rgba(0,0,0,0.5);">
+          <!-- L'image de l'avatar sera injectée ici -->
+          <svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="1.5"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        </div>
+        <!-- Petite bulle avec le crayon -->
+        <div style="position:absolute;bottom:0;right:0;background:#fff;width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(0,0,0,0.4);border:4px solid #0a0a0f;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+        </div>
+      </div>
+      <div style="font-size:10px;color:rgba(255,255,255,0.3);font-weight:800;text-transform:uppercase;letter-spacing:1px;margin-top:16px;">Cliquer pour choisir un avatar</div>
+    </div>
+
+    <!-- Input Pseudo -->
+    <div style="margin-bottom:24px;">
+      <div style="font-size:10px;color:rgba(255,255,255,0.4);font-weight:800;text-transform:uppercase;letter-spacing:1px;margin-bottom:10px;">Pseudo du profil</div>
+      <input id="createProfileName" placeholder="Ex: David, Kids..." maxlength="20" style="width:100%;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);color:#fff;padding:16px 18px;border-radius:12px;font-family:var(--ff-body);font-size:15px;outline:none;transition:0.2s;" onfocus="this.style.borderColor='rgba(255,255,255,0.3)';this.style.background='rgba(255,255,255,0.05)'" onblur="this.style.borderColor='rgba(255,255,255,0.08)';this.style.background='rgba(255,255,255,0.03)'">
+    </div>
+
+    <!-- Choix Adulte / Enfant -->
+    <div style="display:flex;gap:12px;margin-bottom:36px;">
+      <div id="typeAdulte" onclick="window.selectProfileType('adulte')" style="flex:1;background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.08);border-radius:14px;padding:18px 12px;display:flex;flex-direction:column;align-items:center;gap:10px;cursor:pointer;transition:0.2s;">
+        <div id="radioAdulte" style="width:20px;height:20px;border-radius:50%;border:2px solid rgba(255,255,255,0.2);display:flex;align-items:center;justify-content:center;transition:0.2s;"></div>
+        <div id="textAdulte" style="font-size:11px;font-weight:800;color:rgba(255,255,255,0.4);text-transform:uppercase;letter-spacing:1px;transition:0.2s;">Adulte</div>
+      </div>
+      <div id="typeEnfant" onclick="window.selectProfileType('enfant')" style="flex:1;background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.08);border-radius:14px;padding:18px 12px;display:flex;flex-direction:column;align-items:center;gap:10px;cursor:pointer;transition:0.2s;">
+        <div id="radioEnfant" style="width:20px;height:20px;border-radius:50%;border:2px solid rgba(255,255,255,0.2);display:flex;align-items:center;justify-content:center;transition:0.2s;"></div>
+        <div id="textEnfant" style="font-size:11px;font-weight:800;color:rgba(255,255,255,0.4);text-transform:uppercase;letter-spacing:1px;transition:0.2s;">Enfant</div>
+      </div>
+    </div>
+
+    <!-- Bouton Valider -->
+    <button onclick="window.submitNewProfile()" style="width:100%;background:#10b981;color:#000;border:none;padding:18px;border-radius:12px;font-family:var(--ff-body);font-size:14px;font-weight:900;text-transform:uppercase;letter-spacing:1px;cursor:pointer;transition:0.3s;box-shadow:0 8px 24px rgba(16,185,129,0.25);" onmouseover="this.style.background='#059669';this.style.transform='translateY(-2px)'" onmouseout="this.style.background='#10b981';this.style.transform='translateY(0)'">Confirmer et créer</button>
+
+  </div>
+</div>
+
+<!-- MON ESPACE -->
+<div id="monEspacePage" aria-hidden="true">
+  <div class="me-shell">
+    <button type="button" class="me-close-x" id="meCloseBtn" aria-label="Fermer">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    </button>
+
+    <aside class="me-sidebar">
+      <div class="me-side-profile">
+        <div class="me-side-avatar-wrap">
+          <img id="meSideAvatar" class="me-side-avatar" src="" alt="">
+          <img id="meSideDeco" class="me-side-deco" alt="" hidden>
+        </div>
+        <div class="me-side-info">
+          <div class="me-side-name-row">
+            <h2 id="meSideName" class="me-side-name">—</h2>
+            <button type="button" class="me-side-edit" id="meSideEditBtn">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+              Modifier
+            </button>
+          </div>
+          <p id="meSideMeta" class="me-side-meta">Membre InterFilm</p>
+          <p id="meSideEmail" class="me-side-email" hidden></p>
+          <div id="meVipBadge" class="me-vip-badge" hidden></div>
+        </div>
+      </div>
+
+      <nav class="me-nav" aria-label="Mon Espace">
+        <button type="button" class="me-nav-btn is-active" data-me-view="accueil"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg><span class="me-nav-label">Accueil</span></button>
+        <button type="button" class="me-nav-btn" data-me-view="reprendre"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg><span class="me-nav-label">Reprendre</span></button>
+        <button type="button" class="me-nav-btn" data-me-view="favoris"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg><span class="me-nav-label">Favoris</span></button>
+        <button type="button" class="me-nav-btn" data-me-view="historique"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg><span class="me-nav-label">Historique</span></button>
+        <button type="button" class="me-nav-btn" data-me-view="stats"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg><span class="me-nav-label">Stats</span></button>
+        <button type="button" class="me-nav-btn" data-me-view="reglages"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span class="me-nav-label">Réglages</span></button>
+      </nav>
+
+      <div class="me-side-foot">
+        <button type="button" class="me-logout" id="meLogoutBtn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          Déconnexion
+        </button>
+      </div>
+    </aside>
+
+<div class="me-main">
+      <p class="me-kicker">Mon Espace</p>
+      <h1 class="me-title" id="mePageTitle">Accueil</h1>
+
+      <div id="meViewAccueil" class="me-view is-active"><div id="meViewAccueilBody"></div></div>
+      <div id="meViewReprendre" class="me-view"><div id="meViewReprendreBody"></div></div>
+      <div id="meViewFavoris" class="me-view"><div id="meViewFavorisBody"></div></div>
+      <div id="meViewHistorique" class="me-view"><div id="meViewHistoriqueBody"></div></div>
+      <div id="meViewStats" class="me-view"><div id="meViewStatsBody"></div></div>
+      <div id="meViewReglages" class="me-view"><div id="meViewReglagesBody"></div></div>
+
+      <div id="meViewProfil" class="me-view">
+        <div id="editMainProfileModal" class="profile-editor-modal me-profil-embed">
+          <div class="pe-shell me-profil-layout">
+            <div class="me-profil-preview-sticky">
+              <div class="me-profil-actions">
+                <button class="pe-save-btn me-btn me-btn--light" type="button" onclick="window.saveMainProfile()">Enregistrer</button>
+              </div>
+              <div class="me-profil-preview-label">Aperçu live — profil public</div>
+              <div class="cm-public-profile cm-public-profile--info-only cm-pe-preview-card" id="mePreviewCard" style="--pp-accent:#9b8cf8;--pp-bg:#141419">
+                <div id="editMainPreviewBanner" class="cm-public-banner cm-pe-preview-banner" role="button" tabindex="0" title="Changer la bannière" onclick="window.pickProfileBanner?.()">
+                  <img id="editMainPreviewBannerImg" class="cm-public-banner-img" alt="" hidden decoding="async">
+                  <video id="editMainPreviewBannerVideo" class="cm-public-banner-img cm-public-banner-video" muted loop playsinline autoplay hidden></video>
+                  <div class="cm-public-banner-fade" aria-hidden="true"></div>
+                  <span class="cm-pe-preview-banner-edit" aria-hidden="true">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                  </span>
+                </div>
+                <div class="cm-public-profile-body cm-pe-preview-body" id="mePreviewBody">
+                  <div class="cm-public-profile-head">
+                    <div class="cm-public-avatar-stack cm-pe-preview-avatar-wrap" onclick="window.openAvatarModal(-2)" title="Modifier l'avatar">
+                      <img id="editMainPreviewAvatar" src="" alt="" class="cm-public-avatar-img cm-pe-preview-avatar-img">
+                      <img id="editMainPreviewDeco" src="" alt="" class="cm-public-avatar-deco cm-pe-preview-avatar-deco">
+                      <div class="cm-pe-preview-avatar-edit">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                      </div>
+                    </div>
+                    <div class="cm-public-profile-info">
+                      <h2 id="editMainPreviewName" class="cm-public-name cm-pe-preview-name">PSEUDO</h2>
+                      <div class="cm-public-role-row">
+                        <span id="editMainPreviewRole" class="cm-role-pill cm-role-member">Membre</span>
+                        <div id="pePreviewBadges" class="cm-pe-preview-badges"></div>
+                      </div>
+                      <p id="editMainPreviewBio" class="cm-public-bio cm-pe-preview-bio is-empty">Aucune description.</p>
+                      <div id="editMainPreviewMeta" class="cm-public-meta-line"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <div class="me-profil-tabs pe-tabs">
+                <button id="peTabBtnStyles" type="button" class="pe-tab active" onclick="window.switchPeTab('styles')">Compte</button>
+                <button id="peTabBtnEsthetique" type="button" class="pe-tab" onclick="window.switchPeTab('esthetique')">Esthétique</button>
+                <button id="peTabBtnDecos" type="button" class="pe-tab" onclick="window.switchPeTab('decos')">Décos</button>
+                <button id="peTabBtnFonts" type="button" class="pe-tab" onclick="window.switchPeTab('fonts')">Polices</button>
+              </div>
+
+              <div class="pe-content-box me-profil-panel">
+                <div id="peTabStylesContent">
+                  <div class="me-field">
+                    <div class="me-field-label">Identité publique</div>
+                    <input id="editMainNameInput" class="me-input" type="text" maxlength="20" oninput="window.syncProfileNamePreview?.(this.value)">
+                  </div>
+                  <div class="me-field">
+                    <div class="me-field-label">
+                      <span>Description publique</span>
+                      <span id="editMainBioCount">0/200</span>
+                    </div>
+                    <textarea id="editMainBioInput" class="me-textarea" maxlength="200" rows="4" placeholder="Parlez de vous… Visible sur votre profil public." oninput="window.syncProfileBioPreview?.()"></textarea>
+                  </div>
+                  <div class="me-field">
+                    <div class="me-field-label">
+                      <span>Bannière</span>
+                      <span class="me-vip-tag">VIP</span>
+                    </div>
+                    <div class="pe-banner-actions">
+                      <button type="button" class="pe-banner-pick" id="peBannerPickBtn" onclick="window.pickProfileBanner?.()">Choisir une image</button>
+                      <button type="button" class="pe-banner-recrop" id="peBannerRecropBtn" onclick="window.recropProfileBanner?.()" hidden>Recadrer</button>
+                      <button type="button" class="pe-banner-clear" id="peBannerClearBtn" onclick="window.clearProfileBanner?.()" hidden>Retirer</button>
+                      <input type="file" id="peBannerFileInput" accept="image/*" hidden onchange="window.handleProfileBannerFile?.(this)">
+                    </div>
+                    <p class="pe-banner-hint">VIP uniquement — choisis une image, puis cadre-la comme tu veux.</p>
+                  </div>
+                </div>
+
+                <div id="peTabEsthetiqueContent" style="display:none">
+                  <div class="me-field">
+                    <div class="me-field-label">Couleur du pseudo</div>
+                    <div class="pe-colors" id="peColorPalette"></div>
+                  </div>
+                  <div class="me-field">
+                    <div class="me-field-label">
+                      <span>Fond du profil</span>
+                      <span class="me-vip-tag">VIP</span>
+                    </div>
+                    <div class="pe-colors pe-colors--bg" id="peProfileBgPalette"></div>
+                  </div>
+                </div>
+
+                <div id="peTabFontsContent" style="display:none">
+                  <div class="me-field">
+                    <div class="me-field-label">
+                      <span>Police d'écriture</span>
+                      <span class="me-vip-tag">VIP</span>
+                    </div>
+                    <div class="pe-fonts" id="peFontPalette"></div>
+                  </div>
+                </div>
+
+                <div id="peTabDecosContent" style="display:none">
+                  <div class="me-field">
+                    <div class="me-field-label">
+                      <span>Superposition</span>
+                      <span id="peDecoVipCount" class="me-vip-tag">300 décos VIP</span>
+                    </div>
+                    <div id="decoGrid"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="peBannerCropModal" class="pe-banner-crop-modal" hidden aria-hidden="true">
+  <div class="pe-banner-crop-box" role="dialog" aria-modal="true" aria-labelledby="peBannerCropTitle">
+    <div class="pe-banner-crop-head">
+      <div>
+        <h3 id="peBannerCropTitle">Cadrer la bannière</h3>
+        <p>Le cadre blanc = zone visible sur le profil. Déplace et zoome l’image.</p>
+      </div>
+      <button type="button" class="pe-banner-crop-x" onclick="window.closeBannerCropModal?.()" aria-label="Fermer">✕</button>
+    </div>
+    <div class="pe-banner-crop-viewport" id="peBannerCropStage">
+      <img id="peBannerCropImg" alt="" draggable="false">
+      <div class="pe-banner-crop-frame" id="peBannerCropFrame" aria-hidden="true">
+        <span class="pe-banner-crop-corner pe-banner-crop-corner--tl"></span>
+        <span class="pe-banner-crop-corner pe-banner-crop-corner--tr"></span>
+        <span class="pe-banner-crop-corner pe-banner-crop-corner--bl"></span>
+        <span class="pe-banner-crop-corner pe-banner-crop-corner--br"></span>
+      </div>
+    </div>
+    <div class="pe-banner-crop-zoom">
+      <span>Zoom</span>
+      <input type="range" id="peBannerCropZoom" min="100" max="400" value="100" step="1" aria-label="Zoom de la bannière">
+    </div>
+    <div class="pe-banner-crop-actions">
+      <button type="button" class="pe-banner-crop-cancel" onclick="window.closeBannerCropModal?.()">Annuler</button>
+      <button type="button" class="pe-banner-crop-confirm" onclick="window.confirmBannerCrop?.()">Valider le cadre</button>
+    </div>
+  </div>
+</div>
+
+  <div class="metiquer-modal" id="metiquerModal" aria-hidden="true">
+    <div class="metiquer-box" role="dialog" aria-modal="true" aria-labelledby="metiquerTitle">
+      <div class="metiquer-head">
+        <div class="metiquer-head-text">
+          <span class="metiquer-kicker">Support InterFilm</span>
+          <h2 class="metiquer-head-title" id="metiquerTitle">Mes tickets</h2>
+        </div>
+        <button type="button" class="metiquer-close" aria-label="Fermer">✕</button>
+      </div>
+      <div class="metiquer-tabs" role="tablist">
+        <button type="button" class="metiquer-tab is-active" data-metiquer-tab="open" role="tab">
+          Ouverts <span class="metiquer-tab-count" id="metiquerTabOpenCount">0</span>
+        </button>
+        <button type="button" class="metiquer-tab" data-metiquer-tab="closed" role="tab">
+          Fermés <span class="metiquer-tab-count" id="metiquerTabClosedCount">0</span>
+        </button>
+      </div>
+      <div class="metiquer-body" id="metiquerBody">
+        <div id="metiquerTicketsList" class="metiquer-tickets-list"></div>
+        <div class="metiquer-empty" id="metiquerEmpty" style="display:none">
+          <p class="metiquer-empty-title">Aucun ticket pour le moment</p>
+          <p class="metiquer-empty-sub">Ouvrez un ticket pour contacter le support.</p>
+        </div>
+      </div>
+      <div class="metiquer-foot">
+        <button type="button" class="metiquer-btn metiquer-btn--primary">Nouveau ticket</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="ticket-modal" id="ticketModal" aria-hidden="true">
+    <div class="ticket-box" id="ticketBox">
+      <button type="button" class="ticket-tools-scrim" id="ticketToolsScrim" hidden aria-label="Fermer les outils"></button>
+      <aside class="ticket-sidebar" id="ticketSidebar" aria-label="Outils modération">
+        <div class="ticket-sidebar-mobile-bar">
+          <div class="ticket-sidebar-head">Outils staff</div>
+          <button type="button" class="ticket-tools-close" onclick="window.closeTicketStaffTools?.()" aria-label="Fermer">✕</button>
+        </div>
+        <div id="ticketSidebarContent"></div>
+      </aside>
+      <div class="ticket-main">
+        <div class="ticket-head">
+          <div class="ticket-head-copy">
+            <div class="ticket-head-title" id="ticketHeadTitle">Ticket</div>
+            <div class="ticket-head-meta" id="ticketHeadMeta"></div>
+          </div>
+          <div class="ticket-head-actions">
+            <button type="button" class="ticket-tools-toggle" id="ticketToolsToggle" hidden aria-expanded="false">Outils</button>
+            <span class="t-status open" id="ticketHeadStatus">Ouvert</span>
+            <button type="button" class="metiquer-close" data-ticket-close aria-label="Fermer">✕</button>
+          </div>
+        </div>
+        <div class="ticket-msgs" id="ticketMsgs"></div>
+        <div class="ticket-typing" id="ticketTyping" aria-live="polite">
+          <span class="ticket-typing-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+          <span id="ticketTypingLabel">Quelqu'un écrit…</span>
+        </div>
+        <div class="ticket-footer" id="ticketFooter">
+          <div class="ticket-compose">
+            <div class="ticket-compose-main">
+              <div class="ticket-compose-tools">
+                <button type="button" class="ticket-attach-btn" id="ticketAttachBtn" title="Joindre un fichier" aria-label="Joindre">+</button>
+                <div class="ticket-attach-menu" id="ticketAttachMenu" hidden>
+                  <button type="button" class="ticket-attach-menu-item" data-kind="image">Envoyer une image</button>
+                  <button type="button" class="ticket-attach-menu-item" data-kind="file">Envoyer un fichier</button>
+                </div>
+                <input type="file" id="ticketImageInput" accept="image/*" hidden>
+                <input type="file" id="ticketFileInput" hidden>
+              </div>
+              <textarea id="ticketReplyTxt" placeholder="Écrire un message…" rows="1"></textarea>
+              <button type="button" class="ticket-send" id="ticketSendBtn">Envoyer</button>
+            </div>
+            <div class="ticket-attach-preview" id="ticketAttachPreview"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<div id="dmcaModal" class="legal-modal" onclick="if(event.target===this)window.closeLegalModal('dmcaModal')">
+  <div class="legal-box">
+    <div class="legal-header">
+      <div class="legal-title">
+        <div class="legal-icon">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#fff" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        </div>
+        <div>
+          <div class="legal-title-main">DMCA &amp; droits d'auteur</div>
+          <div class="legal-title-sub">Procédure de signalement · Juin 2026</div>
+        </div>
+      </div>
+      <button type="button" class="icon-btn legal-close-btn" onclick="window.closeLegalModal('dmcaModal')" aria-label="Fermer">✕</button>
+    </div>
+
+    <div class="legal-body">
+      <p class="legal-lead">InterFilm indexe des liens vers des contenus hébergés par des tiers. Aucun fichier vidéo n'est stocké ni diffusé depuis nos serveurs.</p>
+
+      <div class="legal-section">
+        <h3 class="legal-section-title">Rôle du site</h3>
+        <p>InterFilm fonctionne comme un annuaire de liens. Les flux proviennent de plateformes externes indépendantes. Nous n'exerçons aucun contrôle sur le contenu effectivement hébergé par ces services.</p>
+      </div>
+
+      <div class="legal-section">
+        <h3 class="legal-section-title">Signaler une atteinte</h3>
+        <p>Si vous détenez les droits sur une œuvre et qu'un lien présent sur InterFilm vous semble illicite, transmettez-nous un avis complet. Après vérification, le lien sera retiré de notre index.</p>
+        <div class="legal-callout legal-callout-accent">
+          <strong>Informations requises</strong>
+          <ol class="legal-list">
+            <li>Identification précise de l'œuvre (titre, auteur, année, références utiles).</li>
+            <li>URL exacte de la page InterFilm contenant le lien à retirer.</li>
+            <li>Vos coordonnées : nom, adresse postale, téléphone et adresse e-mail.</li>
+            <li>Déclaration affirmant, de bonne foi, que l'usage contesté n'est pas autorisé.</li>
+            <li>Déclaration attestant, sous peine de parjure, l'exactitude des informations et votre qualité à agir.</li>
+            <li>Signature manuscrite ou électronique du titulaire ou de son mandataire.</li>
+          </ol>
+        </div>
+      </div>
+
+      <div class="legal-section">
+        <h3 class="legal-section-title">Nous joindre</h3>
+        <div class="legal-contact-grid">
+          <div class="legal-contact-card">
+            <div class="legal-contact-icon legal-contact-icon--discord">
+              <svg viewBox="0 0 127.14 96.36" width="20" height="20" fill="#fff"><path d="M107.7,8.07A105.15,105.15,0,0,0,81.47,0a72.06,72.06,0,0,0-3.36,6.83A97.68,97.68,0,0,0,49,6.83,72.37,72.37,0,0,0,45.64,0,105.89,105.89,0,0,0,19.39,8.09C2.79,32.65-1.71,56.6.54,80.21h0A105.73,105.73,0,0,0,32.71,96.36,77.7,77.7,0,0,0,39.6,85.25a68.42,68.42,0,0,1-10.85-5.18c.91-.66,1.8-1.34,2.66-2a75.57,75.57,0,0,0,64.32,0c.87.71,1.76,1.39,2.66,2a68.68,68.68,0,0,1-10.87,5.19,77,77,0,0,0,6.89,11.1A105.25,105.25,0,0,0,126.6,80.22h0C129.24,52.84,122.09,29.11,107.7,8.07ZM42.45,65.69C36.18,65.69,31,60,31,53s5-12.74,11.43-12.74S54,46,53.89,53,48.84,65.69,42.45,65.69Zm42.24,0C78.41,65.69,73.31,60,73.31,53s5-12.74,11.43-12.74S96.3,46,96.19,53,91.08,65.69,84.69,65.69Z"/></svg>
+            </div>
+            <div class="legal-contact-info">
+              <strong>Discord</strong>
+              <span>Canal dédié aux signalements</span>
+              <a href="https://discord.gg/eht9QdgAH9" target="_blank" rel="noopener" class="legal-contact-link">Rejoindre le serveur</a>
+            </div>
+          </div>
+          <div class="legal-contact-card">
+            <div class="legal-contact-icon">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#f77f00" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            </div>
+            <div class="legal-contact-info">
+              <strong>Ticket DMCA</strong>
+              <span>Formulaire intégré au site</span>
+              <a href="#" onclick="event.preventDefault();window.closeLegalModal('dmcaModal');window.openContactTicket('dmca')" class="legal-contact-link">Ouvrir un ticket</a>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="legal-section">
+        <h3 class="legal-section-title">Délai de traitement</h3>
+        <p>Les avis complets et conformes sont traités sous <strong>24 à 72 heures ouvrées</strong>. Le retrait porte sur le lien dans notre index, pas sur le fichier hébergé chez le tiers concerné.</p>
+      </div>
+
+      <div class="legal-section">
+        <h3 class="legal-section-title">Fausses déclarations</h3>
+        <div class="legal-callout legal-callout-warning">
+          <strong>Responsabilité</strong>
+          Toute fausse déclaration volontaire peut engager votre responsabilité civile et pénale, conformément à l'article 512(f) du DMCA et au droit applicable en France et en Union européenne.
+        </div>
+      </div>
+
+      <div class="legal-section">
+        <h3 class="legal-section-title">Contre-notification</h3>
+        <p>Si un lien a été retiré par erreur, vous pouvez adresser une contre-notification avec votre identification, l'URL concernée, une déclaration sous serment attestant du retrait erroné, et votre acceptation de la juridiction compétente.</p>
+      </div>
+    </div>
+
+    <div class="legal-footer">
+      <button type="button" class="btn btn-secondary" onclick="window.closeLegalModal('dmcaModal')">Fermer</button>
+      <button type="button" class="btn btn-primary" onclick="window.closeLegalModal('dmcaModal');window.openContactTicket('dmca')">Soumettre un avis</button>
+    </div>
+  </div>
+</div>
+
+<div id="termsModal" class="legal-modal" onclick="if(event.target===this)window.closeLegalModal('termsModal')">
+  <div class="legal-box">
+    <div class="legal-header">
+      <div class="legal-title">
+        <div class="legal-icon">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#fff" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+        </div>
+        <div>
+          <div class="legal-title-main">Conditions d'utilisation</div>
+          <div class="legal-title-sub">En vigueur depuis le 1 juin 2026</div>
+        </div>
+      </div>
+      <button type="button" class="icon-btn legal-close-btn" onclick="window.closeLegalModal('termsModal')" aria-label="Fermer">✕</button>
+    </div>
+    <div class="legal-body">
+      <p class="legal-lead">L'utilisation d'InterFilm implique l'acceptation des présentes conditions. En cas de désaccord, veuillez ne pas utiliser le service.</p>
+
+      <div class="legal-section">
+        <h3 class="legal-section-title">1 · Objet du service</h3>
+        <p>InterFilm propose un accès à des métadonnées et des liens vers des contenus audiovisuels hébergés par des tiers. Nous ne garantissons ni la disponibilité, ni la qualité, ni la conformité légale de ces contenus externes.</p>
+      </div>
+      <div class="legal-section">
+        <h3 class="legal-section-title">2 · Compte utilisateur</h3>
+        <p>La connexion via Discord est facultative pour la navigation, mais requise pour certaines fonctions (watchlist, historique, profils, VIP). Vous restez responsable de l'activité réalisée depuis votre compte.</p>
+      </div>
+      <div class="legal-section">
+        <h3 class="legal-section-title">3 · Statut VIP</h3>
+        <p>Le statut VIP peut être obtenu par donation via PayPal. Il est activé manuellement après vérification et vise à soutenir le fonctionnement du site. Aucun remboursement automatique n'est prévu, sauf erreur avérée de notre part.</p>
+      </div>
+      <div class="legal-section">
+        <h3 class="legal-section-title">4 · Comportements interdits</h3>
+        <p>Sont prohibés : le harcèlement, l'usurpation d'identité, l'usage de bots ou scripts automatisés, toute tentative d'intrusion, et tout usage visant à perturber le service ou la communauté. L'équipe se réserve le droit de suspendre ou bannir un compte sans préavis en cas d'abus.</p>
+      </div>
+      <div class="legal-section">
+        <h3 class="legal-section-title">5 · Propriété intellectuelle</h3>
+        <p>Le nom InterFilm, son identité visuelle, son code et ses éléments graphiques sont protégés. Toute reproduction ou réutilisation sans autorisation écrite est interdite.</p>
+      </div>
+      <div class="legal-section">
+        <h3 class="legal-section-title">6 · Responsabilité</h3>
+        <p>Le service est fourni en l'état. InterFilm ne saurait être tenu responsable des interruptions, pertes de données, contenus tiers ou dommages indirects liés à l'utilisation du site.</p>
+      </div>
+      <div class="legal-section">
+        <h3 class="legal-section-title">7 · Modifications</h3>
+        <p>Ces conditions peuvent être mises à jour. Les changements importants seront signalés sur le site et, le cas échéant, sur le Discord officiel.</p>
+      </div>
+      <div class="legal-section">
+        <h3 class="legal-section-title">8 · Contact</h3>
+        <p>Questions relatives à ces conditions : <a href="#" onclick="event.preventDefault();window.closeLegalModal('termsModal');window.openContactTicket('legal')">ticket support</a> ou <a href="https://discord.gg/eht9QdgAH9" target="_blank" rel="noopener">Discord officiel</a>.</p>
+      </div>
+    </div>
+    <div class="legal-footer">
+      <button type="button" class="btn btn-primary" onclick="window.closeLegalModal('termsModal')">J'ai lu et compris</button>
+    </div>
+  </div>
+</div>
+
+<div id="privacyModal" class="legal-modal" onclick="if(event.target===this)window.closeLegalModal('privacyModal')">
+  <div class="legal-box">
+    <div class="legal-header">
+      <div class="legal-title">
+        <div class="legal-icon">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#fff" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        </div>
+        <div>
+          <div class="legal-title-main">Politique de confidentialité</div>
+          <div class="legal-title-sub">RGPD · Mise à jour juin 2026</div>
+        </div>
+      </div>
+      <button type="button" class="icon-btn legal-close-btn" onclick="window.closeLegalModal('privacyModal')" aria-label="Fermer">✕</button>
+    </div>
+    <div class="legal-body">
+      <p class="legal-lead">Cette politique décrit quelles données nous collectons, pourquoi, et quels sont vos droits. Nous ne vendons pas vos données et n'utilisons pas de publicité ciblée.</p>
+
+      <div class="legal-section">
+        <h3 class="legal-section-title">Données collectées</h3>
+        <ul class="legal-list">
+          <li><strong>Compte Discord :</strong> identifiant, pseudo et avatar, uniquement si vous vous connectez.</li>
+          <li><strong>Usage :</strong> watchlist, historique, préférences et paramètres de profil.</li>
+          <li><strong>Technique :</strong> adresse IP et informations navigateur, conservées de façon limitée pour la sécurité et le diagnostic.</li>
+        </ul>
+      </div>
+
+      <div class="legal-section">
+        <h3 class="legal-section-title">Finalités</h3>
+        <p>Vos données servent à faire fonctionner le service, personnaliser votre expérience, gérer le statut VIP, vous informer des annonces importantes et prévenir les abus.</p>
+      </div>
+
+      <div class="legal-section">
+        <h3 class="legal-section-title">Hébergement et sécurité</h3>
+        <p>Les données sont hébergées sur Firebase (Google), avec chiffrement en transit. InterFilm ne stocke ni mots de passe ni informations de paiement : l'authentification passe par Discord, les dons par PayPal.</p>
+      </div>
+
+      <div class="legal-section">
+        <h3 class="legal-section-title">Sous-traitants</h3>
+        <p>Nous faisons appel uniquement aux services nécessaires au fonctionnement du site :</p>
+        <ul class="legal-list">
+          <li><strong>Discord</strong> — authentification (initiée par vous).</li>
+          <li><strong>Firebase / Google</strong> — base de données.</li>
+          <li><strong>TMDB</strong> — métadonnées films et séries (aucune donnée utilisateur transmise).</li>
+        </ul>
+      </div>
+
+      <div class="legal-section">
+        <h3 class="legal-section-title">Vos droits</h3>
+        <p>Conformément au RGPD, vous pouvez demander l'accès, la rectification, l'effacement, la portabilité ou vous opposer au traitement de vos données.</p>
+        <p>Pour exercer ces droits : <a href="#" onclick="event.preventDefault();window.closeLegalModal('privacyModal');window.openContactTicket('privacy')">ouvrir un ticket</a> ou nous contacter sur <a href="https://discord.gg/eht9QdgAH9" target="_blank" rel="noopener">Discord</a>.</p>
+      </div>
+
+      <div class="legal-section">
+        <h3 class="legal-section-title">Cookies et stockage local</h3>
+        <p>InterFilm utilise le stockage local du navigateur pour mémoriser vos préférences (volume, thème, réglages). Aucun cookie publicitaire tiers n'est déposé.</p>
+      </div>
+
+      <div class="legal-section">
+        <h3 class="legal-section-title">Durée de conservation</h3>
+        <p>Les données sont conservées tant que votre compte est actif. Après suppression, elles sont effacées sous <strong>30 jours</strong>, sauf obligation légale contraire.</p>
+      </div>
+    </div>
+    <div class="legal-footer">
+      <button type="button" class="btn btn-secondary" onclick="window.closeLegalModal('privacyModal')">Fermer</button>
+      <button type="button" class="btn btn-primary" onclick="window.closeLegalModal('privacyModal');window.openContactTicket('privacy')">Contacter le DPO</button>
+    </div>
+  </div>
+</div>
+
+  <div id="contactModal" class="legal-modal support-modal ctk-modal" onclick="if(event.target===this)window.closeLegalModal('contactModal')" aria-hidden="true">
+    <div class="legal-box ctk-shell" role="dialog" aria-modal="true" aria-labelledby="ctkTitle">
+      <div class="ctk-fx" aria-hidden="true">
+        <div class="ctk-glow ctk-glow--a"></div>
+        <div class="ctk-glow ctk-glow--b"></div>
+      </div>
+
+      <div class="legal-header ctk-head">
+        <div class="legal-title ctk-brand">
+          <div class="legal-icon ctk-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          </div>
+          <div>
+            <div class="ctk-kicker">Support InterFilm</div>
+            <div class="legal-title-main" id="ctkTitle">Nouveau ticket</div>
+            <div class="legal-title-sub">L’équipe te répond sous 24&nbsp;h ouvrées</div>
+          </div>
+        </div>
+        <button type="button" class="icon-btn legal-close-btn ctk-close" onclick="window.closeLegalModal('contactModal')" aria-label="Fermer">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="legal-body ctk-body">
+        <div id="contactNotLogged" class="ctk-gate" style="display:none">
+          <div class="ctk-gate-card">
+            <strong>Connexion Discord requise</strong>
+            <p>Connecte-toi avec Discord pour ouvrir un ticket. Les invités ne peuvent pas contacter le support.</p>
+            <button type="button" class="ctk-discord-btn" onclick="window.closeLegalModal('contactModal');window.loginWithDiscord?.()">
+              Se connecter avec Discord
+            </button>
+          </div>
+        </div>
+
+        <div id="contactForm" class="ctk-form">
+          <p class="legal-lead ctk-lead">Décris ta demande clairement. Tu seras notifié dès qu’on répond.</p>
+          <input type="hidden" id="contactCategory" value="general">
+
+          <div class="legal-section ctk-section">
+            <h3 class="legal-section-title ctk-label">Catégorie</h3>
+            <div class="support-cat-grid ctk-cats" id="supportCatGrid">
+              <button type="button" class="support-cat-card ctk-cat active" data-cat="general" onclick="window.pickSupportCategory('general',this)">
+                <strong>Général</strong><span>Question, suggestion, aide</span>
+              </button>
+              <button type="button" class="support-cat-card ctk-cat" data-cat="bug" onclick="window.pickSupportCategory('bug',this)">
+                <strong>Bug / Lecture</strong><span>Source morte, lecteur bloqué</span>
+              </button>
+              <button type="button" class="support-cat-card ctk-cat" data-cat="vip" onclick="window.pickSupportCategory('vip',this)">
+                <strong>VIP</strong><span>Don, activation, avantages</span>
+              </button>
+              <button type="button" class="support-cat-card ctk-cat" data-cat="dmca" onclick="window.pickSupportCategory('dmca',this)">
+                <strong>DMCA</strong><span>Retrait de lien, copyright</span>
+              </button>
+              <button type="button" class="support-cat-card ctk-cat" data-cat="privacy" onclick="window.pickSupportCategory('privacy',this)">
+                <strong>Données</strong><span>RGPD, suppression compte</span>
+              </button>
+              <button type="button" class="support-cat-card ctk-cat" data-cat="other" onclick="window.pickSupportCategory('other',this)">
+                <strong>Autre</strong><span>Tout autre sujet</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="legal-section ctk-section">
+            <h3 class="legal-section-title ctk-label">Sujet</h3>
+            <input type="text" id="contactSubject" class="staff-form-input ctk-input" placeholder="Ex. : VIP 1 mois · source HS · question…" maxlength="100">
+          </div>
+
+          <div class="legal-section ctk-section">
+            <h3 class="legal-section-title ctk-label">Message</h3>
+            <textarea id="contactMessage" class="staff-form-textarea ctk-textarea" placeholder="Décris ton problème ou ta demande…" maxlength="2000" rows="6"></textarea>
+            <div class="contact-char-count ctk-count"><span id="contactCharCount">0</span> / 2000</div>
+          </div>
+
+          <div class="legal-section ctk-section">
+            <h3 class="legal-section-title ctk-label">Capture d’écran <em>(optionnel)</em></h3>
+            <label class="support-upload-zone ctk-upload" id="contactUploadZone">
+              <input type="file" id="contactImageInput" accept="image/*" style="display:none" onchange="window.handleContactImage(this)">
+              <div class="ctk-upload-inner">
+                <span class="ctk-upload-plus" aria-hidden="true">＋</span>
+                <div class="support-upload-hint">JPG ou PNG · 2 Mo max · clique pour ajouter</div>
+              </div>
+              <img id="contactImagePreview" class="support-upload-preview" alt="Aperçu">
+              <button type="button" class="ctk-upload-remove" id="contactImageRemove" style="display:none" onclick="event.preventDefault();window.clearContactImage()">Retirer l’image</button>
+            </label>
+          </div>
+
+          <div class="ctk-info">
+            <strong>Délai de réponse</strong>
+            <span>Habituellement sous 24&nbsp;h ouvrées · notification via la cloche</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="legal-footer ctk-foot" id="contactFooter">
+        <button type="button" class="btn btn--ghost ctk-btn-ghost" onclick="window.closeLegalModal('contactModal')">Annuler</button>
+        <button type="button" class="btn btn--primary ctk-btn-send" id="contactSubmitBtn" onclick="window.submitContactTicket()">Envoyer le ticket</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="watchGateModal" class="watch-gate-modal" aria-hidden="true">
+    <div class="watch-gate-backdrop" aria-hidden="true"></div>
+    <div class="watch-gate-box" role="dialog" aria-labelledby="watchGateTitle" aria-modal="true">
+      <div class="watch-gate-brand">
+        <img src="assets/txtlogo.png?v=20260813v4" alt="InterFilm" class="watch-gate-logo">
+        <button type="button" class="watch-gate-close" id="watchGateClose" aria-label="Fermer">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="watch-gate-top">
+        <div class="watch-gate-badge" id="watchGatePhaseBadge" hidden>Étape 1 / 2</div>
+        <h2 class="watch-gate-title" id="watchGateTitle">Soutenir InterFilm</h2>
+        <p class="watch-gate-sub" id="watchGateSub">L'accès est gratuit grâce à ces quelques étapes rapides.</p>
+        <p class="watch-gate-media" id="watchGateMediaTitle" hidden></p>
+        <div class="watch-gate-progress-global" aria-hidden="true" hidden>
+          <div class="watch-gate-progress-fill" id="watchGateGlobalFill"></div>
+        </div>
+      </div>
+      <div id="watchGateAdsPanel" class="watch-gate-panel">
+        <ul class="watch-gate-ad-list" id="watchGateAdList" aria-label="Progression des publicités"></ul>
+        <div class="watch-gate-ad-head" hidden>
+          <span class="watch-gate-ad-label" id="watchGateAdLabel">Publicité 1 / 2</span>
+          <div class="watch-gate-progress-track" aria-hidden="true"><div class="watch-gate-progress-fill" id="watchGateAdFill"></div></div>
+        </div>
+        <div class="watch-gate-ad-notice" id="watchGateAdNotice" hidden></div>
+        <div class="watch-gate-ad-card" id="watchGateAdCard">
+          <div class="watch-gate-ad-card-glow" aria-hidden="true"></div>
+          <div class="watch-gate-ad-card-icon" id="watchGateAdIcon" aria-hidden="true"></div>
+          <p class="watch-gate-ad-card-desc" id="watchGateAdDesc" hidden>Ouvre la publicité partenaire dans un nouvel onglet, puis reviens ici pour valider.</p>
+          <a class="watch-gate-btn watch-gate-btn-primary" id="watchGateAdOpen" href="#" target="_blank" rel="noopener noreferrer">
+            Ouvrir la publicité (1/2) →
+          </a>
+          <p class="watch-gate-ad-status" id="watchGateAdStatus"></p>
+        </div>
+        <p class="watch-gate-hint" id="watchGateAdHint">Première étape — le lien s'ouvre dans un nouvel onglet.</p>
+        <div class="watch-gate-warn" role="note">
+          <strong>Avertissement · pubs +18</strong>
+          Des publicités pour adultes (+18) peuvent s’ouvrir. InterFilm n’en est pas responsable — ferme-les tout de suite après le clic, puis reviens ici pour valider.
+        </div>
+        <button type="button" class="watch-gate-btn watch-gate-btn-ghost watch-gate-btn-icon watch-gate-ad-confirm-hidden" id="watchGateAdConfirm" disabled hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+          J'ai consulté cette publicité
+        </button>
+        <div class="watch-gate-alts" id="watchGateAlts">
+          <button type="button" class="watch-gate-alt watch-gate-alt--sans" id="watchGateSansPubBtn">
+            <span class="watch-gate-alt-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+            </span>
+            <span class="watch-gate-alt-body">
+              <strong>Pass anti-pub temporaire</strong>
+              <span>Regardez des pubs sur la page Sans pub pour ne plus voir ce pop-up pendant quelques heures.</span>
+            </span>
+            <svg class="watch-gate-alt-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+          </button>
+          <button type="button" class="watch-gate-alt watch-gate-alt--vip" id="watchGateVipBtn">
+            <span class="watch-gate-alt-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 4 3 12h14l3-12-6 7-4-7-4 7-6-7Zm3 16h14"/></svg>
+            </span>
+            <span class="watch-gate-alt-body">
+              <strong>Marre des pubs ?</strong>
+              <span>Passez à VIP — sans publicité, lecture directe.</span>
+            </span>
+            <svg class="watch-gate-alt-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+          </button>
+        </div>
+      </div>
+      <div id="watchGateCfPanel" class="watch-gate-panel" hidden>
+        <div class="watch-gate-cf-card">
+          <div class="watch-gate-cf-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          </div>
+          <p class="watch-gate-cf-text">Dernière étape : confirme que tu es humain pour accéder au lecteur.</p>
+          <div class="watch-gate-cf-widget" id="watchGateTurnstileWidget">
+            <span class="watch-gate-cf-loading">Chargement Cloudflare…</span>
+          </div>
+        </div>
+        <p class="watch-gate-hint" id="watchGateCfHint"></p>
+      </div>
+      <div id="watchGateLoadingPanel" class="watch-gate-panel watch-gate-loading-panel" hidden>
+        <div class="watch-gate-spinner"></div>
+        <p id="watchGateLoadingText">Ouverture du lecteur…</p>
+      </div>
+      <div id="watchGateErrorPanel" class="watch-gate-panel watch-gate-error-panel" hidden>
+        <div class="watch-gate-error-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        </div>
+        <p class="watch-gate-error-msg" id="watchGateErrorMsg">Une erreur est survenue.</p>
+        <div class="watch-gate-error-actions">
+          <button type="button" class="watch-gate-btn watch-gate-btn-primary" id="watchGateRetryBtn">Réessayer</button>
+          <button type="button" class="watch-gate-btn watch-gate-btn-ghost" id="watchGateCancelBtn">Annuler</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="siteCharterModal" class="site-charter-modal" hidden aria-hidden="true">
+    <div class="site-charter" role="dialog" aria-modal="true" aria-labelledby="siteCharterTitle">
+      <div id="siteCharterMain">
+        <header class="site-charter__head">
+          <p class="site-charter__kicker">Première visite</p>
+          <h2 class="site-charter__title" id="siteCharterTitle">Charte InterFilm</h2>
+          <p class="site-charter__sub">Lis attentivement comment le site fonctionne. Tu ne verras cet écran qu’une seule fois.</p>
+        </header>
+
+        <div class="site-charter__body" id="siteCharterBody">
+          <section class="site-charter__section">
+            <h3>1. Qu’est-ce qu’InterFilm ?</h3>
+            <p><strong>InterFilm</strong> est une plateforme de streaming communautaire en français. Tu peux y regarder films et séries, explorer le catalogue, gérer une liste, reprendre où tu t’es arrêté, et participer à la communauté (demandes, avis, tickets).</p>
+            <p>InterFilm <strong>n’héberge aucun fichier vidéo</strong> sur ses serveurs. Le lecteur affiche des flux provenant de sources / partenaires tiers. Le site est un agrégateur et une interface de lecture.</p>
+          </section>
+
+          <section class="site-charter__section">
+            <h3>2. Compte Discord ou mode invité</h3>
+            <ul>
+              <li><strong>Connexion Discord</strong> : historique, favoris, tickets, VIP, profils multiples, demandes et options avancées.</li>
+              <li><strong>Mode invité</strong> : navigation et lecture possibles, avec des limites (pas de sync compte, pubs du lecteur, certaines fonctions fermées).</li>
+            </ul>
+            <p>Tu restes responsable de l’activité réalisée depuis ton compte ou ton appareil.</p>
+          </section>
+
+          <section class="site-charter__section">
+            <h3>3. Lecture &amp; sources</h3>
+            <p>Plusieurs sources peuvent être proposées (InterFilm, Senpai, Vidzy, embeds, etc.). La qualité et la dispo varient selon le titre. Si une source plante, change de source dans le lecteur.</p>
+            <p>Certains titres manquent encore : utilise <strong>Demandes</strong> pour signaler un ajout. Les signalements (bugs / liens morts) aident l’équipe à corriger.</p>
+          </section>
+
+          <div class="site-charter__callout">
+            <strong>Publicités &amp; contenus +18</strong>
+            Le site est gratuit grâce à des publicités partenaires avant la lecture (sauf VIP / pass Sans pub). Des pubs pour adultes (+18) peuvent s’ouvrir dans un nouvel onglet. InterFilm n’en contrôle pas le contenu : ferme-les immédiatement après le clic, puis reviens valider l’étape. Nous ne sommes pas responsables des sites publicitaires tiers.
+          </div>
+
+          <section class="site-charter__section">
+            <h3>4. Pubs, Sans pub &amp; VIP</h3>
+            <ul>
+              <li><strong>Compte gratuit</strong> : un pop-up pubs peut s’afficher avant films / épisodes.</li>
+              <li><strong>Pass Sans pub</strong> : temporaire, en regardant des pubs partenaires sur la page dédiée.</li>
+              <li><strong>VIP</strong> : zéro pub lecteur, avant-premières, multi-profils, téléchargements (lien VLC), TV 24/7, décos, etc.</li>
+            </ul>
+            <p>Les codes VIP sont personnels. L’abus, le partage massif ou la fraude peut entraîner une révocation.</p>
+          </section>
+
+          <section class="site-charter__section">
+            <h3>5. TV Direct, téléchargements &amp; offline</h3>
+            <p>La <strong>TV Direct</strong> est réservée aux VIP. Les téléchargements VIP génèrent un <strong>fichier vidéo (MP4)</strong> sur ton appareil quand la source le permet (InterFilm, Senpai…). La dispo dépend de la source active et peut échouer sur certains titres.</p>
+          </section>
+
+          <section class="site-charter__section">
+            <h3>6. Communauté &amp; comportement</h3>
+            <ul>
+              <li>Reste correct dans les tickets, demandes et échanges — pas d’insultes, spam, harcèlement ou menaces.</li>
+              <li>Pas d’escroquerie, phishing, ni usurpation d’identité staff.</li>
+              <li>Ne contourne pas volontairement la sécurité, les bans ou les systèmes anti-abus.</li>
+            </ul>
+            <p>Le staff peut avertir, restreindre ou bannir en cas d’abus.</p>
+          </section>
+
+          <section class="site-charter__section">
+            <h3>7. Droits d’auteur &amp; signalements</h3>
+            <p>Pour une plainte DMCA / droit d’auteur, utilise la procédure prévue sur le site (page DMCA / ticket légal). Les contenus litigieux peuvent être retirés des index après examen.</p>
+          </section>
+
+          <section class="site-charter__section">
+            <h3>8. Données &amp; confidentialité</h3>
+            <p>Nous collectons le nécessaire au fonctionnement (compte Discord, préférences, logs techniques, tickets). Pas de vente de données ni pub ciblée type réseaux sociaux. Détails dans la politique de confidentialité.</p>
+          </section>
+
+          <section class="site-charter__section">
+            <h3>9. Âge &amp; responsabilité</h3>
+            <p>Tu confirmes avoir l’âge légal pour utiliser ce type de service dans ton pays, ou l’autorisation d’un responsable. Tu utilises InterFilm à tes risques : indisponibilités, pubs tiers et sources externes peuvent arriver.</p>
+          </section>
+
+          <section class="site-charter__section">
+            <h3>10. En cliquant sur « Je comprends »</h3>
+            <p>Tu acceptes cette charte et le fonctionnement du site (pubs, sources, règles). Cet écran ne s’affichera plus sur cet appareil (sauf mise à jour majeure de la charte). Si tu refuses, l’accès au site reste bloqué jusqu’à acceptation.</p>
+          </section>
+        </div>
+
+        <footer class="site-charter__foot">
+          <div class="site-charter__actions">
+            <button type="button" class="site-charter__btn site-charter__btn--ghost" id="siteCharterRefuseBtn">Je refuse</button>
+            <button type="button" class="site-charter__btn site-charter__btn--primary" id="siteCharterAccept">Je comprends</button>
+          </div>
+        </footer>
+      </div>
+
+      <div id="siteCharterRefuse" class="site-charter__refuse" hidden>
+        <h3>Accès refusé</h3>
+        <p>Sans acceptation de la charte, tu ne peux pas utiliser InterFilm. Relis-la et accepte pour continuer.</p>
+        <div class="site-charter__refuse-actions">
+          <button type="button" class="site-charter__btn site-charter__btn--primary" id="siteCharterRetryBtn">Relire la charte</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="authModal" class="auth-modal" hidden aria-hidden="true" data-mode="login" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
+    <div class="auth-dialog">
+      <button type="button" class="auth-close" id="authModalClose" aria-label="Fermer">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+      <div class="auth-logo-wrap">
+        <img src="assets/logo.png" alt="" width="48" height="48" decoding="async">
+      </div>
+      <h2 class="auth-brand" id="authModalTitle">Bienvenue</h2>
+      <p class="auth-sub">Connecte-toi pour retrouver ta liste et ton historique</p>
+      <div class="auth-tabs" role="tablist">
+        <button type="button" class="auth-tab is-active" id="authTabLogin" role="tab">Connexion</button>
+        <button type="button" class="auth-tab" id="authTabRegister" role="tab">Inscription</button>
+      </div>
+      <form id="authModalForm" autocomplete="on">
+        <div id="authRegisterExtras" hidden>
+          <div class="auth-avatar-row">
+            <button type="button" class="auth-avatar-btn" id="authPickAvatar" title="Choisir un avatar">
+              <img id="authModalAvatarImg" src="https://nakios.store/avatars/Disney/1.jpg" alt="Avatar">
+            </button>
+            <p class="auth-avatar-hint">Choisis ton avatar dans le catalogue InterFilm.</p>
+          </div>
+        </div>
+        <div class="auth-field">
+          <input class="auth-input" id="authUsername" name="username" maxlength="20" autocomplete="username" placeholder=" " required>
+          <label class="auth-label" for="authUsername">Nom d’utilisateur</label>
+        </div>
+        <div class="auth-field">
+          <input class="auth-input" id="authPassword" name="password" type="password" maxlength="128" autocomplete="current-password" placeholder=" " required>
+          <label class="auth-label" for="authPassword">Mot de passe</label>
+        </div>
+        <div class="auth-field" id="authPassword2Wrap" hidden>
+          <input class="auth-input" id="authPassword2" name="password2" type="password" maxlength="128" autocomplete="new-password" placeholder=" ">
+          <label class="auth-label" for="authPassword2">Confirmer le mot de passe</label>
+        </div>
+        <p class="auth-error" id="authModalError" hidden></p>
+        <button type="submit" class="auth-submit" id="authModalSubmit">Se connecter</button>
+      </form>
+      <div class="auth-links" id="authLoginLinks">
+        <button type="button" class="auth-forgot" id="authForgotLink">Mot de passe oublié ?</button>
+        <button type="button" class="auth-forgot" id="authChangePwLink">Changer mon mot de passe</button>
+        <button type="button" class="auth-forgot" id="authClaimTicketLink" hidden data-action="open-metiquer">Rouvrir mon ticket mdp oublié</button>
+      </div>
+      <div class="auth-divider">ou</div>
+      <button type="button" class="auth-discord" id="authDiscordBtn">
+        <svg viewBox="0 0 127.14 96.36" fill="currentColor" aria-hidden="true"><path d="M107.7,8.07A105.15,105.15,0,0,0,81.47,0a72.06,72.06,0,0,0-3.36,6.83A97.68,97.68,0,0,0,49,6.83,72.37,72.37,0,0,0,45.64,0,105.89,105.89,0,0,0,19.39,8.09C2.79,32.65-1.71,56.6.54,80.21h0A105.73,105.73,0,0,0,32.71,96.36,77.7,77.7,0,0,0,39.6,85.25a68.42,68.42,0,0,1-10.85-5.18c.91-.66,1.8-1.34,2.66-2a75.57,75.57,0,0,0,64.32,0c.87.71,1.76,1.39,2.66,2a68.68,68.68,0,0,1-10.87,5.19,77,77,0,0,0,6.89,11.1A105.25,105.25,0,0,0,126.6,80.22h0C129.24,52.84,122.09,29.11,107.7,8.07ZM42.45,65.69C36.18,65.69,31,60,31,53s5-12.74,11.43-12.74S54,46,53.89,53,48.84,65.69,42.45,65.69Zm42.24,0C78.41,65.69,73.31,60,73.31,53s5-12.74,11.43-12.74S96.3,46,96.19,53,91.08,65.69,84.69,65.69Z"/></svg>
+        Continuer avec Discord
+      </button>
+    </div>
+  </div>
+
+  <div id="authForgotModal" class="auth-modal" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="authForgotTitle">
+    <div class="auth-dialog auth-dialog--forgot">
+      <button type="button" class="auth-close" id="authForgotClose" aria-label="Fermer">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+      <div class="auth-logo-wrap">
+        <img src="assets/logo.png" alt="" width="48" height="48" decoding="async">
+      </div>
+      <h2 class="auth-brand" id="authForgotTitle">Mot de passe oublié</h2>
+      <p class="auth-sub">Envoie une demande au staff. Aucun mot de passe n’est demandé ni stocké.</p>
+      <form id="authForgotForm" autocomplete="on">
+        <div class="auth-field">
+          <input class="auth-input" id="authForgotUsername" name="forgot_username" maxlength="20" autocomplete="username" placeholder=" " required>
+          <label class="auth-label" for="authForgotUsername">Nom d’utilisateur</label>
+        </div>
+        <div class="auth-field">
+          <input class="auth-input" id="authForgotReason" name="forgot_reason" maxlength="280" value="Mot de passe à changer" placeholder=" " required>
+          <label class="auth-label" for="authForgotReason">Motif</label>
+        </div>
+        <p class="auth-error" id="authForgotError" hidden></p>
+        <p class="auth-ok" id="authForgotOk" hidden></p>
+        <button type="submit" class="auth-submit" id="authForgotSubmit">Envoyer la demande</button>
+        <button type="button" class="auth-submit auth-submit--secondary" id="authForgotOpenTicket" hidden>Voir mon ticket</button>
+      </form>
+      <button type="button" class="auth-forgot" id="authForgotBack">Retour à la connexion</button>
+    </div>
+  </div>
+
+  <div id="authChangePwModal" class="auth-modal" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="authChangePwTitle">
+    <div class="auth-dialog auth-dialog--forgot">
+      <button type="button" class="auth-close" id="authChangePwClose" aria-label="Fermer">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+      <div class="auth-logo-wrap">
+        <img src="assets/logo.png" alt="" width="48" height="48" decoding="async">
+      </div>
+      <h2 class="auth-brand" id="authChangePwTitle">Changer mon mot de passe</h2>
+      <p class="auth-sub">Indique ton pseudo et ton mot de passe actuel, puis choisis-en un nouveau.</p>
+      <form id="authChangePwForm" autocomplete="on">
+        <div class="auth-field">
+          <input class="auth-input" id="authChangePwUsername" name="cp_username" maxlength="20" autocomplete="username" placeholder=" " required>
+          <label class="auth-label" for="authChangePwUsername">Nom d’utilisateur</label>
+        </div>
+        <div class="auth-field">
+          <input class="auth-input" id="authChangePwCurrent" name="cp_current" type="password" maxlength="128" autocomplete="current-password" placeholder=" " required>
+          <label class="auth-label" for="authChangePwCurrent">Mot de passe actuel</label>
+        </div>
+        <div class="auth-field">
+          <input class="auth-input" id="authChangePwNew" name="cp_new" type="password" maxlength="128" autocomplete="new-password" placeholder=" " required>
+          <label class="auth-label" for="authChangePwNew">Nouveau mot de passe</label>
+        </div>
+        <div class="auth-field">
+          <input class="auth-input" id="authChangePwNew2" name="cp_new2" type="password" maxlength="128" autocomplete="new-password" placeholder=" " required>
+          <label class="auth-label" for="authChangePwNew2">Confirmer le nouveau mot de passe</label>
+        </div>
+        <p class="auth-hint">6 caractères minimum · les deux nouveaux mots de passe doivent correspondre</p>
+        <p class="auth-error" id="authChangePwError" hidden></p>
+        <p class="auth-ok" id="authChangePwOk" hidden></p>
+        <button type="submit" class="auth-submit" id="authChangePwSubmit">Modifier le mot de passe</button>
+      </form>
+      <button type="button" class="auth-forgot" id="authChangePwBack">Retour à la connexion</button>
+    </div>
+  </div>
+
+  <aside id="discordInvitePop" class="di-pop" hidden role="dialog" aria-labelledby="discordInviteTitle" aria-live="polite">
+    <button type="button" class="di-pop-close" id="discordInviteClose" aria-label="Fermer">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+    </button>
+    <div class="di-pop-row">
+      <div class="di-pop-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M20.317 4.37a19.79 19.79 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028 14.09 14.09 0 0 0 1.226-1.994.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/></svg>
+      </div>
+      <div class="di-pop-copy">
+        <span class="di-pop-badge">Important</span>
+        <h3 class="di-pop-title" id="discordInviteTitle">Rejoins notre Discord !</h3>
+        <p class="di-pop-text" id="discordInviteText">Ne perds jamais l'accès à InterFilm et sois informé des nouveautés instantanément.</p>
+      </div>
+    </div>
+    <div class="di-pop-actions">
+      <a class="di-pop-join" id="discordInviteJoin" href="https://discord.gg/eht9QdgAH9" target="_blank" rel="noopener">Rejoindre</a>
+      <button type="button" class="di-pop-later" id="discordInviteLater">Plus tard</button>
+    </div>
+  </aside>
+
+  <link rel="stylesheet" href="css/discord-invite.css?v=20260813v4">
+  <link rel="stylesheet" href="css/auth-modal.css?v=20260813v4">
+
+  <script src="js/access-guard.js?v=20260817req1"></script>
+  <script src="js/secure-cap.js?v=20260816api2"></script>
+  <script src="js/playback-grant.js?v=20260816api2"></script>
+  <script src="js/anti-inspect.js?v=20260813v4"></script>
+  <script src="auth-api.js?v=20260817tmdb1"></script>
+  <script src="js/activity-log.js?v=20260816hist2"></script>
+  <script src="js/analytics.js?v=20260817boot2"></script>
+  <script src="js/guest-analytics.js?v=20260817boot2"></script>
+  <script src="js/watch-gate.js?v=20260817p3"></script>
+  <script src="js/sans-pub.js?v=20260817p3"></script>
+  <script src="js/discord-media.js?v=20260813v4"></script>
+  <script src="js/community.js?v=20260813v4"></script>
+  <script src="js/media-access.js?v=20260817p3"></script>
+  <script src="js/tv.js?v=20260816nofb1"></script>
+  <script src="js/tv-live-api.js?v=20260813v4"></script>
+  <script src="js/avatars-anime-db.js?v=20260813v4"></script>
+  <script src="js/profile-legacy.js?v=20260817p3"></script>
+  <script src="js/profile-gate-nf.js?v=20260816nofb1"></script>
+  <script src="js/mon-espace.js?v=20260813v4"></script>
+  <script src="js/tickets-modal.js?v=20260813v4"></script>
+  <script src="js/ticket-bot.js?v=20260813v4"></script>
+  <script src="js/ticket-live.js?v=20260817req1"></script>
+  <script src="js/tickets-ui.js?v=20260813v4"></script>
+  <script src="js/contact-tickets.js?v=20260813v4"></script>
+  <script src="js/legal-modals.js?v=20260813v4"></script>
+  <script src="js/notifications.js?v=20260813v4"></script>
+  <script src="js/report-status.js?v=20260813v4"></script>
+  <script src="js/demandes.js?v=20260816nofb1"></script>
+  <script src="js/gate-loader.js?v=20260813v4"></script>
+  <script src="js/site-charter.js?v=20260813v4"></script>
+  <script src="js/discord-invite.js?v=20260813v4"></script>
+  <script src="js/modal-extras.js?v=20260816nofx1"></script>
+  <script src="js/staff-purstream-scan.js?v=20260813v4"></script>
+  <script src="js/vip-promo.js?v=20260813v4"></script>
+  <script src="js/vip-expired.js?v=20260813v4"></script>
+  <script src="js/stream-download.js?v=20260813v4"></script>
+  <script src="js/auth-modal.js?v=20260813v4"></script>
+  <script type="module" src="js/app.js?v=20260817p3"></script>
 </body>
 </html>
